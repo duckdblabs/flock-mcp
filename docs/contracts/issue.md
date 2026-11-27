@@ -1,0 +1,42 @@
+# Contract: `undocumented` issue
+
+Lives in the base repo's issue tracker. Opened by `log_miss` or by the sweep. Closed only by
+a PR with `Closes #N` (same repo) or a PR URL recorded in the `closed-by:` line (another repo,
+e.g. duckdb-web).
+
+Labels: `undocumented` always. `needs-expert` until a PR exists, then `drafted`.
+
+Body, machine-readable lines first:
+
+```
+asked: 3
+asked-public: 0
+base: ducklabs-code-knowledge
+area: git/duckdb/duckdb-httpfs
+owner: @alice
+first-seen: 2026-11-20
+closed-by:
+
+## Question
+How does httpfs refresh a range request after a 403?
+
+## Where the agent looked
+memories: 2 hits, top score 0.41 (git/duckdb/duckdb-httpfs/convention.md)
+code: src/httpfs.cpp HTTPFileHandle::Read, no comment on retry
+
+## Partial answer
+<the agent's best attempt, redacted>
+
+## Asked again
+- 2026-11-22 carlopi: "403 on presigned url retry httpfs"
+- 2026-11-25 bob: "httpfs refresh credentials mid-read"
+```
+
+Rules
+- `asked` is incremented by `log_miss` on dedupe match and by the sweep for log rows that match.
+- `asked-public` is set by the public-demand capture plugin (duplicates, upvotes) for public bases.
+- Assignee is `owner` from the nearest memory's frontmatter, else the owner map, else unassigned.
+- Dedupe: embedding similarity against open `undocumented` issues in the base, threshold from config.
+- Rate limit: one new issue per session per base. Further misses comment.
+- Escalation (sweep): mention `config.lead` when `asked >= 5` and no PR after 14 days, when owner is
+  not in the owner map, or when the matching cluster reappears after `closed-by` was set.

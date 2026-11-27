@@ -1,0 +1,10 @@
+[profile]
+name     = "engineering"
+areas    = "git/{owner}/{repo}"
+kinds    = ["convention", "gotcha", "build-env", "testing", "architecture", "invariant"]
+fallback = ["code", "ci-logs"]
+capture  = ["claude-transcripts"]
+tracker  = "github"
+owners   = "CODEOWNERS"
+boot     = ["convention"]
+skill    = "skill/engineering/SKILL.md"

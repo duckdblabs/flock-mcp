@@ -1,0 +1,10 @@
+[profile]
+name     = "sql"
+areas    = "{surface}/{name}"        # functions/, types/, extensions/{name}/, clients/{lang}/, versions/
+kinds    = ["idiom", "gotcha", "anti-pattern", "version-note", "performance"]
+fallback = ["duckdb-web", "test-sql", "github-discussions"]
+capture  = ["duckdb-web", "github-issues", "github-discussions", "test-sql", "claude-transcripts"]
+tracker  = "github"
+owners   = "inline"
+boot     = []
+skill    = "skill/sql/SKILL.md"

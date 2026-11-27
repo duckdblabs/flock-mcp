@@ -1,0 +1,21 @@
+# flock-mcp server config. Copy to ~/.config/flock-mcp/config.toml (or set FLOCK_MCP_CONFIG).
+# The tool is public and holds no knowledge. Every base it serves lives elsewhere and is
+# listed here. Paths and git URLs both work; URLs are cloned into cache_dir and refreshed.
+
+cache_dir = "~/.cache/flock-mcp"
+refresh_minutes = 60
+alias = ""                     # empty: resolve once from `gh api user`
+
+[[bases]]
+# local checkout, config.toml inside it says profile, visibility, log_repo, thresholds
+path = "~/ddd/knowledge-mcp/ducklabs-code-knowledge"
+
+[[bases]]
+# remote: cloned shallow into cache_dir, index pulled from the release named in its config
+url = "git@github.com:duckdblabs/duckdb-sql-knowledge.git"
+enabled = false
+
+[log]
+# where this machine's rows go before the daily push; the base's log_repo decides the remote
+local_dir = "~/.local/state/flock-mcp/log"
+push = true

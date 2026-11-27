@@ -1,0 +1,14 @@
+name: sweep
+on:
+  schedule: [{ cron: "0 7 * * 1" }]
+  workflow_dispatch:
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    permissions: { issues: write, contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run --spec git+https://github.com/<org>/flock-mcp km sweep . --digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}

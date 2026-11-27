@@ -1,0 +1,11 @@
+name: index
+on:
+  push: { branches: [main], paths: [memories/**] }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run --spec git+https://github.com/<org>/flock-mcp km index build . --out index/memories.duckdb
+      - uses: softprops/action-gh-release@v2
+        with: { tag_name: index-latest, files: index/memories.duckdb }

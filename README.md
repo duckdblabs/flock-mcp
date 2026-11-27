@@ -1,0 +1,63 @@
+# flock-mcp (working name)
+
+A generic tool that turns a folder of markdown memories into something agents can
+search over MCP, and turns what they *cannot* find into documentation work for a
+human. No backend: a local stdio server, a DuckDB index, a git repo, GitHub issues,
+and a weekly GitHub Actions job.
+
+Status: skeleton. Contracts first, code second. See `docs/contracts/`.
+
+**This repo is public and contains no knowledge.** It is the mechanism only. The bases it
+serves are separate repos, private or public, listed in a config file outside this repo:
+`~/.config/flock-mcp/config.toml` (template: `config.example.toml`). Instance-specific
+settings, owners, thresholds, and the log destination live in each base's own `config.toml`.
+
+## Shape
+
+```
+memories/*.md ──► indexer ──► memories.duckdb ──► server ──► log/*.ndjson
+                                                     │             │
+                                                 GitHub API ◄── sweep
+                                                     ▲             │
+~/.claude/projects ──► capture ──► inbox dump        └── Slack ◄───┘
+```
+
+| part | owns | input | output |
+|---|---|---|---|
+| indexer | memory format, chunking, embeddings | `memories/` | `memories.duckdb` |
+| server | four MCP tools, log row, miss dedupe | index, `gh` token | log rows, issues |
+| sweep | clustering, escalation ladder, digest | `log/`, open issues | issues, Slack post |
+| capture | mining existing sources into reviewable drafts | transcripts, tickets, docs | one markdown dump |
+| skill | agent instructions per domain | profile | SKILL.md |
+
+One server serves many **bases**. A base is a repo laid out per `docs/contracts/config.md`
+and described by a **profile** in `profiles/`. The proof that this tool is generic:
+two bases with different profiles, zero lines of server or sweep code differ.
+
+## Tools
+
+| tool | does |
+|---|---|
+| `search_memories(q, base?, repo?)` | hybrid FTS + vector search, returns sections with base, path, owner, last_verified, score; logs a row |
+| `get_memory(base, path)` | full file |
+| `log_miss(q, context, partial_answer, base?)` | dedupe against open `undocumented` issues, then comment or open one |
+| `list_gaps(base?)` | open `undocumented` issues sorted by asked count |
+
+## Instances
+
+- `duckdblabs/ducklabs-code-knowledge` — private, how to build and extend DuckDB. Profile `engineering`.
+- `duckdblabs/duckdb-sql-knowledge` — public, how to use DuckDB SQL. Profile `sql`.
+
+## Rules the tool enforces
+
+1. One topic per memory file, with typed frontmatter.
+2. Nothing lands in `memories/` without a PR. Agents and capture plugins write to issues and `inbox/`.
+3. Every answer PR closes an `undocumented` issue.
+4. The server never reads `log/`. The sweep never serves queries.
+5. A miss is never routed into a public base by guesswork.
+
+## Lineage
+
+Memory layout, follow-up format, and the historian come from
+[duckdblabs/ducklabs-flock](https://github.com/duckdblabs/ducklabs-flock).
+Prior art reviewed 2026-11-27: nothing closes the loop; see `docs/prior-art.md`.
