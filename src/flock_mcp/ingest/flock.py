@@ -9,11 +9,15 @@ GENERIC_KEEP = {
     "upstream-issue-state", "user-agent-coverage",
 }
 
+EXCLUDE_OWNERS = {"carlopi", "local", "lance-format", "vortex-data"}   # personal / third-party, per ducklabs-code-knowledge
+
 def area_of(rel: Path):
     parts = rel.parts
     if parts[0] == "generic":
         return ("generic", "generic") if rel.stem in GENERIC_KEEP else None
     if parts[0] == "git" and len(parts) >= 4:
+        if parts[1] in EXCLUDE_OWNERS:
+            return None
         return (f"git/{parts[1]}/{parts[2]}", f"{parts[1]}/{parts[2]}")
     return None
 
