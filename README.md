@@ -19,7 +19,7 @@ knowledge/*.md ──► indexer ──► knowledge.duckdb ──► server ─
                                                      │             │
                                                  GitHub API ◄── sweep
                                                      ▲             │
-~/.claude/projects ──► capture ──► inbox dump        └── Slack ◄───┘
+~/.claude/projects ──► capture ──► PR                └── Slack ◄───┘
 ```
 
 | part | owns | input | output |
