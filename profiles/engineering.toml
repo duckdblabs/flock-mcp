@@ -1,7 +1,7 @@
 [profile]
 name     = "engineering"
-areas    = "git/{owner}/{repo}"
-kinds    = ["convention", "gotcha", "build-env", "testing", "architecture", "invariant"]
+areas    = "git/{owner}/{repo}/**"       # any depth below the repo is taxonomy
+kinds    = ["convention", "gotcha", "build-env", "testing", "architecture", "invariant", "overview"]
 fallback = ["code", "ci-logs"]
 capture  = ["claude-transcripts"]
 tracker  = "github"

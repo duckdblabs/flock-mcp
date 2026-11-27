@@ -1,7 +1,10 @@
 # Contract: memory file
 
-One topic per file. Markdown with YAML frontmatter. Path is `memories/<area>/<topic>.md`
-where `<area>` follows the profile's `areas` scheme, e.g. `git/duckdb/duckdb-httpfs`.
+One topic per file. Markdown with YAML frontmatter. Path is `memories/<area>/<facets...>/<topic>.md`.
+`<area>` follows the profile's `areas` scheme (e.g. `git/duckdb/duckdb`); below it the tree is a
+human taxonomy of any depth (`execution/`, later `execution/vector_size/`), independent of the
+code layout. The directory is the only source of facets; there is no `subsystem:` field. Moving a
+file deeper changes nothing else, because references use ids. `_overview.md` may sit at any level.
 
 ```markdown
 ---
@@ -9,7 +12,6 @@ id: k7qxm                           # stable, 5 chars lowercase Crockford base32
 repo: duckdb/duckdb-httpfs          # or area key for non-code profiles
 topic: range-request-refresh        # equals the filename stem
 kind: gotcha                        # one of profile.kinds; `overview` is reserved for _overview.md
-subsystem: storage                  # optional, profile-defined facet
 owner: "@alice"                     # GitHub handle or team; sweep assigns issues to it
 last_verified: 2026-11-20           # date, or CI run timestamp when examples are executable
 sources:                            # typed, required for public bases

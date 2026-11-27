@@ -14,8 +14,8 @@ heading, citations point at section ids, and the split is a later, reviewable op
 `km split <base> <file> [--section ID ...] [--all] [--stub]`
 
 For each chosen section:
-- New file `<dir>/<slug-of-heading>.md`. Frontmatter: `id` = the section id (promotion keeps
-  the id); `repo`, `owner`, `kind`, `subsystem` copied from the parent, `kind` re-inferred from
+- New file `<dir>/<facet>/<slug-of-heading>.md`, facet inferred from heading words (`storage`, `optimizer`, ...), or `<dir>/` when none; reviewable, since moving later is free. Frontmatter: `id` = the section id (promotion keeps
+  the id); `repo`, `owner`, `kind` copied from the parent, `kind` re-inferred from
   heading words when obvious (`Testing:` → testing, `Optimizer:` → architecture, ...);
   `last_verified` copied; `sources` = parent's sources plus `memory:<parent-id>`.
 - Body = the section's content with its `##` promoted to `#` and inner headings lifted one level.
