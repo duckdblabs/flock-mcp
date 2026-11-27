@@ -11,8 +11,9 @@ alias = ""                     # empty: resolve once from `gh api user`
 path = "~/ddd/knowledge-mcp/ducklabs-code-knowledge"
 
 [[bases]]
-# remote: cloned shallow into cache_dir, index pulled from the release named in its config
-url = "git@github.com:duckdblabs/duckdb-sql-knowledge.git"
+# GitHub repo, cloned shallow into cache_dir with `gh repo clone` (your login), refreshed hourly,
+# indexed on the fly when its commit changes. `url = "..."` also works for non-GitHub remotes.
+repo = "duckdblabs/duckdb-sql-knowledge"
 enabled = false
 
 [log]

@@ -20,13 +20,27 @@ class Base:
     config: dict = field(default_factory=dict)
     con: object = None
 
-def _clone_or_pull(url: str, cache: Path, refresh_minutes: int) -> Path:
-    name = url.rstrip("/").split("/")[-1].removesuffix(".git")
+SHORT_RE = __import__("re").compile(r"^[\w.-]+/[\w.-]+$")
+
+def classify(arg: str) -> tuple[str, str]:
+    """-> ('path'|'repo'|'url', value). `owner/repo` is a GitHub repo unless such a directory exists."""
+    if arg.startswith(("http://", "https://", "git@", "ssh://")):
+        return "url", arg
+    if SHORT_RE.match(arg) and not Path(arg).expanduser().is_dir():
+        return "repo", arg
+    return "path", arg
+
+def _clone_or_pull(src: str, cache: Path, refresh_minutes: int) -> Path:
+    """src is 'owner/repo' (cloned via `gh repo clone`, user's auth) or a git URL."""
+    name = src.rstrip("/").split("/")[-1].removesuffix(".git")
     dst = cache / "bases" / name
     stamp = dst / ".flock-mcp-synced"
     if not dst.exists():
         dst.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "clone", "-q", "--depth", "1", url, str(dst)], check=True)
+        if SHORT_RE.match(src):
+            subprocess.run(["gh", "repo", "clone", src, str(dst), "--", "--depth", "1", "-q"], check=True)
+        else:
+            subprocess.run(["git", "clone", "-q", "--depth", "1", src, str(dst)], check=True)
         stamp.touch()
     elif not stamp.exists() or time.time() - stamp.stat().st_mtime > refresh_minutes * 60:
         subprocess.run(["git", "-C", str(dst), "pull", "-q", "--ff-only"], check=False)
@@ -55,20 +69,23 @@ def ensure_index(path: Path, cache: Path) -> Path:
 def load_bases(base_args: list[str] | None = None, config_path: Path = DEFAULT_CONFIG) -> list[Base]:
     cache, entries, refresh = DEFAULT_CACHE, [], 60
     if base_args:
-        entries = [{"path": b} if not b.startswith(("http", "git@")) else {"url": b} for b in base_args]
+        entries = [{classify(b)[0]: classify(b)[1]} for b in base_args]
     elif config_path.exists():
         cfg = tomllib.loads(config_path.read_text())
         cache = Path(cfg.get("cache_dir", str(DEFAULT_CACHE))).expanduser()
         refresh = int(cfg.get("refresh_minutes", 60))
-        entries = [e for e in cfg.get("bases", []) if e.get("enabled", True)]
+        entries = [e for e in cfg.get("bases", []) if e.get("enabled", True)]   # keys: path | repo | url
     else:
         raise SystemExit(f"no --base given and no config at {config_path}")
     bases = []
     for e in entries:
-        path = Path(e["path"]).expanduser().resolve() if "path" in e else _clone_or_pull(e["url"], cache, refresh)
+        if "path" in e:
+            path = Path(e["path"]).expanduser().resolve()
+        else:
+            path = _clone_or_pull(e.get("repo") or e["url"], cache, refresh)
         bcfg = load_base_config(path)
-        if "url" in e:
-            derived = _owner_repo(e["url"])
+        if "path" not in e:
+            derived = e.get("repo") or _owner_repo(e["url"])
             declared = bcfg["base"].get("repo")
             if declared and derived and derived.lower() != declared.lower():
                 raise SystemExit(f"{e['url']}: config.toml says repo = {declared!r}; refusing to file issues to the wrong tracker")

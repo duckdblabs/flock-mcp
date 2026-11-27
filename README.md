@@ -42,7 +42,7 @@ two bases with different profiles, zero lines of server or sweep code differ.
 
 | tool | does |
 |---|---|
-| `search_memories(q, base?, repo?)` | hybrid FTS + vector search, returns sections with base, path, owner, last_verified, score; logs a row |
+| `search_memories(q, base?, prefix?)` | hybrid FTS + vector search, returns sections with base, path, owner, last_verified, score; logs a row |
 | `get_memory(base, path)` | full file |
 | `log_miss(q, context, partial_answer, base?)` | dedupe against open `undocumented` issues, then comment or open one |
 | `list_gaps(base?)` | open `undocumented` issues sorted by asked count |
