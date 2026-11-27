@@ -55,7 +55,7 @@ def split_file(base: Path, path: Path, only=None, stub=False, drafts_dir="inbox/
     text = path.read_text()
     fm, body = ids.frontmatter(text)
     assert fm is not None, f"{path}: no frontmatter"
-    parent_id, repo, owner = _fm_get(fm, "id"), _fm_get(fm, "repo"), _fm_get(fm, "owner")
+    parent_id, owner = _fm_get(fm, "id"), _fm_get(fm, "owner")
     last_verified, parent_kind = _fm_get(fm, "last_verified"), _fm_get(fm, "kind")
     parent_sources = _fm_sources(fm)
     used = set(ids.collect_ids(base))
@@ -104,7 +104,7 @@ def split_file(base: Path, path: Path, only=None, stub=False, drafts_dir="inbox/
         while dst.exists():
             dst = dst_dir / f"{slug}-{i}.md"; i += 1
         kind = _infer(KIND_RULES, s["heading"], parent_kind if parent_kind != "convention" else "architecture")
-        head = ["---", f"id: {sid}", f"repo: {repo}", f"topic: {dst.stem}", f"kind: {kind}"]
+        head = ["---", f"id: {sid}", f"topic: {dst.stem}", f"kind: {kind}"]
         head += [f"owner: {owner}", f"last_verified: {last_verified}", "sources:", f"  - memory:{parent_id}"]
         head += [f"  - {src}" for src in parent_sources]
         head += ["---", "", f"# {s['heading']}", ""]

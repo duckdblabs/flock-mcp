@@ -28,7 +28,8 @@ def kind_from_stem(stem: str, rules=DEFAULT_KIND_RULES, default="architecture") 
 
 def ingest(src: Path, base: Path, area_of, owner: str, keep=lambda rel: True,
            kind_of=kind_from_stem, sources_of=None, date_of=None, stamp_sections=True):
-    """area_of(rel: Path) -> (area_path: str, repo_key: str) or None to skip.
+    """area_of(rel: Path) -> (area_path: str, label: str) or None to skip. label is unused in
+    frontmatter (the path is the scope) but handy for adapters/logging.
     Returns (n_written, [skipped])."""
     src, base = Path(src).resolve(), Path(base).resolve()
     used = set(ids.collect_ids(base)) if (base / "memories").exists() else set()
@@ -47,7 +48,7 @@ def ingest(src: Path, base: Path, area_of, owner: str, keep=lambda rel: True,
         new_id = ids.mint(used); used.add(new_id)
         date = date_of(rel) if date_of else "1970-01-01"
         sources = sources_of(rel) if sources_of else [f"file:{rel}"]
-        fm = ["---", f"id: {new_id}", f"repo: {repo_key}", f"topic: {f.stem}",
+        fm = ["---", f"id: {new_id}", f"topic: {f.stem}",
               f"kind: {kind_of(f.stem)}", f'owner: "{owner}"', f"last_verified: {date}", "sources:"]
         fm += [f"  - {s}" for s in sources]
         fm += ["---", ""]

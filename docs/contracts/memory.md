@@ -1,15 +1,27 @@
 # Contract: memory file
 
-One topic per file. Markdown with YAML frontmatter. Path is `memories/<area>/<facets...>/<topic>.md`.
-`<area>` follows the profile's `areas` scheme (e.g. `git/duckdb/duckdb`); below it the tree is a
-human taxonomy of any depth (`execution/`, later `execution/vector_size/`), independent of the
-code layout. The directory is the only source of facets; there is no `subsystem:` field. Moving a
-file deeper changes nothing else, because references use ids. `_overview.md` may sit at any level.
+One topic per file. Markdown with YAML frontmatter. **The path is the scope.** The tree under
+`memories/` is a human taxonomy of any depth, and a memory applies to everything below its
+directory:
+
+```
+memories/git/convention.md                       every git repo we touch
+memories/git/duckdb/convention.md                every repo in the duckdb org
+memories/git/duckdb/duckdb/_overview.md          one repo
+memories/git/duckdb/duckdb/execution/...         a subsystem
+memories/git/duckdb/duckdb/execution/vector_size/...   deeper, when it earns it
+memories/generic/...                             not tied to code at all
+```
+
+Nothing in the frontmatter repeats the path. There is no required `repo:` or `subsystem:`; the
+profile's `areas` string is only a hint for mapping a checkout (`git remote get-url origin`) to a
+starting prefix. Moving a file up, down or sideways changes nothing else, because every
+reference is an id. `_overview.md` may sit at any level; the overviews along a path are the boot
+context for an agent working in that scope.
 
 ```markdown
 ---
 id: k7qxm                           # stable, 5 chars lowercase Crockford base32, minted by `km id`
-repo: duckdb/duckdb-httpfs          # or area key for non-code profiles
 topic: range-request-refresh        # equals the filename stem
 kind: gotcha                        # one of profile.kinds; `overview` is reserved for _overview.md
 owner: "@alice"                     # GitHub handle or team; sweep assigns issues to it
@@ -37,7 +49,7 @@ Rules
   no lessons. It is boot context, not a search hit.
 - Everything external cites the id, not the path: agent answers `[k7qxm]`, issues `memory: k7qxm`,
   log rows `top_id`, cross-links `[[k7qxm]]`.
-- `repo`, `topic`, `kind`, `owner`, `last_verified` are required. `sources` required when `base.visibility = public`.
+- `topic`, `kind`, `owner`, `last_verified` are required. `topic` equals the filename stem. `sources` required when `base.visibility = public`.
 - `kind` must be in the profile's list. Indexer rejects otherwise.
 - Sections split on `##` headings for indexing. A file with no `##` is one chunk.
 - A memory may link to a memory in another base only if that base is at least as visible.

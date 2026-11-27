@@ -1,6 +1,6 @@
 [profile]
 name     = "engineering"
-areas    = "git/{owner}/{repo}/**"       # any depth below the repo is taxonomy
+areas    = "git/{owner}/{repo}"          # hint: checkout → starting prefix. The tree is free, any depth, shallower too
 kinds    = ["convention", "gotcha", "build-env", "testing", "architecture", "invariant", "overview"]
 fallback = ["code", "ci-logs"]
 capture  = ["claude-transcripts"]
