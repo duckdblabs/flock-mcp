@@ -90,6 +90,11 @@ def build_server(base_args, default_scope=None) -> MCPServer:
         repo = b.config["base"]["repo"]
         thr = b.config.get("thresholds", {}).get("dedupe_sim", 0.5)
         pa = L.redact(partial_answer, b.config.get("redact", {}).get("patterns", []))
+        if b.gaps_mode == "queue":
+            L.write_row(b.name, dict(alias=alias, session=session, client=_client(ctx), tool="log_miss", question=question,
+                                     prefix=area or None, hits=0, top_score=None, top_id=None, matched_issue=None, partial_answer=pa))
+            return {"action": "queued", "base": b.name,
+                    "note": "this base is a local checkout: misses are queued locally. Review with `flock-mcp gaps`, file with `flock-mcp gaps file N`."}
         try:
             dup = T.find_duplicate(repo, question, thr)
             if dup:

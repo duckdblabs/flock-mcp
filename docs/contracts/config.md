@@ -37,6 +37,9 @@ escalate_days   = 14
 lead    = "@carlopi"
 owners  = "CODEOWNERS"     # or inline table for non-code profiles
 
+[gaps]
+# mode = "live" | "queue"   default: queue for a local checkout, live for owner/repo or URL
+
 [digest]
 slack_webhook_secret = "SLACK_WEBHOOK"
 day = "monday"

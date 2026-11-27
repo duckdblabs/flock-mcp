@@ -26,7 +26,7 @@ async def main(base):
         m = val(await c.call_tool("search_memories", {"query": "zzzqqq nonexistent gibberish"}))
         assert m["is_miss"] is True and all(h["score"] < m["miss_threshold"] for h in m["hits"])
         lm = val(await c.call_tool("log_miss", {"question": "zzzqqq nonexistent gibberish", "area": "git/duckdb/duckdb"}))
-        assert lm["action"] == "opened" and lm["repo"] == "duckdblabs/ducklabs-code-knowledge", lm
+        assert lm["action"] == "queued" and lm["base"] == "ducklabs-code-knowledge", lm   # local path => queue mode
         res = await c.read_resource("knowledge://boot/git|duckdb|duckdb-httpfs")
         text = res.contents[0].text
         assert "[teb0h]" in text, text[:100]

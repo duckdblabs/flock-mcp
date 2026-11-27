@@ -19,6 +19,11 @@ class Base:
     index: Path
     config: dict = field(default_factory=dict)
     con: object = None
+    source: str = "path"          # path | repo | url
+
+    @property
+    def gaps_mode(self) -> str:
+        return self.config.get("gaps", {}).get("mode") or ("queue" if self.source == "path" else "live")
 
 SHORT_RE = __import__("re").compile(r"^[\w.-]+/[\w.-]+$")
 
@@ -91,7 +96,8 @@ def load_bases(base_args: list[str] | None = None, config_path: Path = DEFAULT_C
                 raise SystemExit(f"{e['url']}: config.toml says repo = {declared!r}; refusing to file issues to the wrong tracker")
         idx = ensure_index(path, cache)
         b = Base(name=bcfg["base"]["name"], path=path, visibility=bcfg["base"].get("visibility", "private"),
-                 profile=bcfg["base"]["profile"], index=idx, config=bcfg)
+                 profile=bcfg["base"]["profile"], index=idx, config=bcfg,
+                 source="path" if "path" in e else ("repo" if "repo" in e else "url"))
         b.con = Q.connect(str(b.index))
         bases.append(b)
     return bases
