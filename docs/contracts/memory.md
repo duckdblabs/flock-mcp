@@ -55,4 +55,4 @@ Rules
 - A memory may link to a memory in another base only if that base is at least as visible.
 
 Readers: indexer (all), server (returns frontmatter with hits), sweep (`owner`, `last_verified`).
-Writers: humans via PR. Capture plugins write drafts to `inbox/`, never here.
+Writers: humans via PR. Capture plugins and `km split` work on a branch and open a PR; there is no inbox directory.

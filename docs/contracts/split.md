@@ -13,6 +13,9 @@ heading, citations point at section ids, and the split is a later, reviewable op
 ## Split
 `km split <base> <file> [--section ID ...] [--all] [--stub]`
 
+Runs on a branch; the result is a PR. Sections that are not lessons ("Open follow-up ideas",
+TODO lists) are printed for the human to move to the backlog, not written anywhere.
+
 For each chosen section:
 - New file `<dir>/<facet>/<slug-of-heading>.md`, facet inferred from heading words (`storage`, `optimizer`, ...), or `<dir>/` when none; reviewable, since moving later is free. Frontmatter: `id` = the section id (promotion keeps
   the id); `repo`, `owner`, `kind` copied from the parent, `kind` re-inferred from

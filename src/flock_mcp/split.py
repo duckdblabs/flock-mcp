@@ -47,10 +47,10 @@ def _fm_sources(fm):
     m = re.search(r"^sources:\n((?:  - .*\n?)+)", fm, re.M)
     return [l.strip()[2:] for l in m.group(1).splitlines()] if m else []
 
-def split_file(base: Path, path: Path, only=None, stub=False, drafts_dir="inbox/drafts", subdirs=True):
+def split_file(base: Path, path: Path, only=None, stub=False, subdirs=True):
     """Split `path` (under base/knowledge). only: set of section ids to split, or None for all.
     subdirs: place each new file in an inferred facet subdirectory (the tree is the taxonomy).
-    Returns dict(written=[...], drafts=[...], overview=path)."""
+    Returns dict(written=[...], drafts=[(heading, content)] not written, overview=path)."""
     base, path = Path(base).resolve(), Path(path).resolve()
     text = path.read_text()
     fm, body = ids.frontmatter(text)
@@ -83,10 +83,7 @@ def split_file(base: Path, path: Path, only=None, stub=False, drafts_dir="inbox/
             sid = ids.mint(used); used.add(sid)
         content = "\n".join(s["lines"]).strip("\n")
         if NOT_A_LESSON.search(s["heading"]):
-            d = base / drafts_dir / f"{path.parent.name}-{_slug(s['heading'])}.md"
-            d.parent.mkdir(parents=True, exist_ok=True)
-            d.write_text(f"# {s['heading']}\n\nfrom: [[{parent_id}]] ({path.relative_to(base)})\n\n{content}\n")
-            drafts.append(d); continue
+            drafts.append((s["heading"], content)); continue   # not knowledge: report, do not write
         # lift inner headings one level
         out, fence = [], False
         for ln in content.split("\n"):

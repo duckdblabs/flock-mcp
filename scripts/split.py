@@ -11,6 +11,6 @@ if "--section" in a:
 r = split.split_file(a[0], a[1], only=only, stub="--stub" in a)
 for p, sid, h in r["written"]:
     print(f"{sid}  {p.name:60.60}  {h[:60]}")
-for d in r["drafts"]:
-    print(f"draft  {d}")
+for h, c in r["drafts"]:
+    print(f"NOT WRITTEN (backlog, not knowledge): {h}  [{len(c.splitlines())} lines]")
 print(f"parent -> {r['overview']}")

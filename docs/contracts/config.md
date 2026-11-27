@@ -6,7 +6,6 @@ A base is a git repo:
 <base>/
   config.toml
   knowledge/<area>/<topic>.md
-  inbox/                      capture drafts awaiting review
   index/                      built by CI, published as release artifact, not committed
   CODEOWNERS                  owner map for the engineering profile
   .github/ISSUE_TEMPLATE/undocumented.yml
