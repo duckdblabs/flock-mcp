@@ -5,6 +5,8 @@ from pathlib import Path
 ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{5}$")
 FM_ID_RE = re.compile(r"^id:\s*([^\s#]+)", re.M)
+SEC_ID_RE = re.compile(r"^#{2,6}\s.*\{#([0-9a-z]{5})\}\s*$", re.M)
+LINK_RE = re.compile(r"\[\[([0-9a-z]{5})\]\]")
 
 def mint(existing):
     while True:
@@ -39,7 +41,12 @@ def collect_ids(base):
             for a in re.split(r"[,\s]+", am.group(1).strip()):
                 if a:
                     found.setdefault(a, p)
+        for sm in SEC_ID_RE.finditer(_body_of(p)):
+            found.setdefault(sm.group(1), p)
     return found
+
+def _body_of(p):
+    return frontmatter(p.read_text())[1]
 
 def add_missing_ids(base):
     """Add `id:` as the first frontmatter line to memories lacking one. Returns [(path, id)]."""
@@ -72,4 +79,16 @@ def check(base):
         if i in seen:
             problems.append(f"{p}: duplicate id {i} (also {seen[i]})")
         seen[i] = p
+        body = frontmatter(p.read_text())[1]
+        for sm in SEC_ID_RE.finditer(body):
+            si = sm.group(1)
+            if si in seen:
+                problems.append(f"{p}: duplicate section id {si} (also {seen[si]})")
+            seen[si] = p
+    # dangling [[id]] links
+    all_ids = set(seen) | set(collect_ids(base))
+    for p in sorted(Path(base, "memories").rglob("*.md")):
+        for lm in LINK_RE.finditer(p.read_text()):
+            if lm.group(1) not in all_ids:
+                problems.append(f"{p}: dangling link [[{lm.group(1)}]]")
     return problems

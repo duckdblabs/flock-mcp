@@ -27,8 +27,8 @@ One paragraph of context. Then the recipe, imperative. 5 to 60 lines.
 ```
 
 Rules
-- `id` is required, unique across the base including aliases, never reused. A retired memory keeps
-  its id in `memories/_retired.toml` with a pointer, so old citations resolve.
+- `id` is required. One namespace for file and section ids; see `ids.md` for format, section
+  syntax `## Title {#n8vzq}`, moves, aliases, retirement.
 - A file is ONE topic. `##` sections are parts of that topic. If a section could carry its own title
   and be asked about alone, it is a topic and gets its own file.
 - `_overview.md` per area (`kind: overview`) is the only multi-topic file: 20 to 40 lines, links only,

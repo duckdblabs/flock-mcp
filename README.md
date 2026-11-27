@@ -53,7 +53,7 @@ two bases with different profiles, zero lines of server or sweep code differ.
 
 ## Rules the tool enforces
 
-1. One topic per memory file, with typed frontmatter.
+1. One topic per memory file, with typed frontmatter and a stable 5-char id. Sections may carry an id too; ids survive moves (`docs/contracts/ids.md`).
 2. Nothing lands in `memories/` without a PR. Agents and capture plugins write to issues and `inbox/`.
 3. Every answer PR closes an `undocumented` issue.
 4. The server never reads `log/`. The sweep never serves queries.
