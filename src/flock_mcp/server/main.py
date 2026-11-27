@@ -90,17 +90,22 @@ def build_server(base_args, default_scope=None) -> MCPServer:
         repo = b.config["base"]["repo"]
         thr = b.config.get("thresholds", {}).get("dedupe_sim", 0.5)
         pa = L.redact(partial_answer, b.config.get("redact", {}).get("patterns", []))
-        dup = T.find_duplicate(repo, question, thr)
-        if dup:
-            res = T.bump_issue(repo, dup, question, alias, where_looked)
-            action, num = "bumped", dup["number"]
-        elif b.name in opened_this_session:
-            return {"action": "rate-limited", "note": "one new issue per base per session; comment on an existing one or pass base="}
-        else:
-            owner = T.codeowner(b.path, area) or b.config.get("people", {}).get("lead")
-            body = T.issue_body(question, b.name, area, owner, where_looked, pa, alias)
-            res = T.create_issue(repo, f"undocumented: {question[:80]}", body, owner)
-            opened_this_session.add(b.name); action, num = "opened", None
+        try:
+            dup = T.find_duplicate(repo, question, thr)
+            if dup:
+                res = T.bump_issue(repo, dup, question, alias, where_looked)
+                action, num = "bumped", dup["number"]
+            elif b.name in opened_this_session:
+                return {"action": "rate-limited", "note": "one new issue per base per session; comment on an existing one or pass base="}
+            else:
+                owner = T.codeowner(b.path, area) or b.config.get("people", {}).get("lead")
+                body = T.issue_body(question, b.name, area, owner, where_looked, pa, alias)
+                res = T.create_issue(repo, f"undocumented: {question[:80]}", body, owner)
+                opened_this_session.add(b.name); action, num = "opened", None
+        except Exception as e:  # gh not logged in, repo missing, no network: never crash the session
+            msg = getattr(e, "stderr", None) or str(e)
+            return {"action": "failed", "repo": repo, "error": str(msg).strip()[:400],
+                    "note": "the question was logged locally; open the issue by hand if it matters"}
         L.write_row(b.name, dict(alias=alias, session=session, client=_client(ctx), tool="log_miss", question=question,
                                  prefix=area or None, hits=0, top_score=None, top_id=None, matched_issue=num, partial_answer=pa))
         return {"action": action, "issue": res, "repo": repo}
