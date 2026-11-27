@@ -47,6 +47,15 @@ two bases with different profiles, zero lines of server or sweep code differ.
 | `log_miss(q, where_looked, partial_answer, area?, base?)` | local checkout: queue for `flock-mcp gaps` review; remote base: dedupe against open `undocumented` issues, then bump or open |
 | `list_gaps(base?)` | open `undocumented` issues sorted by asked count |
 
+## Seeing whether it helps
+
+- `scripts/log.py stats` — this machine's log: searches, miss rate, repeat misses, most-read ids.
+- `scripts/gaps.py` — queued misses clustered; `file N` turns a cluster into an issue, `drop N` discards.
+- `scripts/review.py --events` — joins Claude Code transcripts with the server's calls: for each
+  search, did the agent open a returned id, cite it to the human, search again, or escalate.
+  Read-only over `~/.claude/projects`; nothing leaves the machine.
+- `km eval` (planned) — Recall@3, MRR, AUC of top score over a gold set grown from closed issues.
+
 ## Instances
 
 - `duckdblabs/ducklabs-code-knowledge` — private, how to build and extend DuckDB. Profile `engineering`.
