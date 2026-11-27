@@ -41,9 +41,6 @@ owners  = "CODEOWNERS"     # or inline table for non-code profiles
 slack_webhook_secret = "SLACK_WEBHOOK"
 day = "monday"
 
-[log]
-# the question log stays on each machine; optional aggregate sink, off by default
-# sink = "s3://bucket/prefix"
 
 [redact]
 patterns = ["(?i)customer[- ]\\w+", "T\\d{9,}", "arn:aws:[^ ]+"]

@@ -29,7 +29,9 @@ signal is the `undocumented` issue, not the log.
 
 Rules
 - The row is written after redaction. Redaction patterns come from the profile plus base config.
-- `flock-mcp log --off` disables logging for this machine; `flock-mcp stats` reads it.
+- `flock-mcp log off|on` toggles logging for this machine. `flock-mcp log stats` (hit rate, misses, repeat
+  questions, most-read ids) and `flock-mcp log sql "<query>"` analyse it locally with DuckDB.
+- Whether anything aggregate ever leaves the machine is undecided; nothing does today.
 
 ## What leaves the machine
 Only issues. Two paths, both explicit and attributed to the person:
@@ -41,7 +43,3 @@ Only issues. Two paths, both explicit and attributed to the person:
 ## Sync
 The cache clone of the base is pulled every `refresh_minutes` and re-indexed when the sha moves.
 There is no push. The Actions sweep works on issues only (escalation, digest, stale).
-
-## Optional aggregate telemetry
-`[log] sink = "s3://bucket/prefix"` makes the server also write daily Parquet there. Off by default.
-A bucket, queried with DuckDB; never a server.

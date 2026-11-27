@@ -19,5 +19,3 @@ enabled = false
 [log]
 # rows stay on this machine. `flock-mcp stats` reads them; `flock-mcp log --off` disables.
 local_dir = "~/.local/state/flock-mcp/log"
-# optional aggregate sink (daily Parquet), off by default:
-# sink = "s3://bucket/prefix"
