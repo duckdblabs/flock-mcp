@@ -27,9 +27,9 @@ def frontmatter(text):
     return text[4:end], text[end + 5:]
 
 def collect_ids(base):
-    """Map id -> path for every memory under <base>/memories (also aliases)."""
+    """Map id -> path for every memory under <base>/knowledge (also aliases)."""
     found = {}
-    for p in sorted(Path(base, "memories").rglob("*.md")):
+    for p in sorted(Path(base, "knowledge").rglob("*.md")):
         fm, _ = frontmatter(p.read_text())
         if not fm:
             continue
@@ -52,7 +52,7 @@ def add_missing_ids(base):
     """Add `id:` as the first frontmatter line to memories lacking one. Returns [(path, id)]."""
     existing = collect_ids(base)
     added = []
-    for p in sorted(Path(base, "memories").rglob("*.md")):
+    for p in sorted(Path(base, "knowledge").rglob("*.md")):
         text = p.read_text()
         fm, body = frontmatter(text)
         if fm is None or FM_ID_RE.search(fm):
@@ -66,7 +66,7 @@ def add_missing_ids(base):
 def check(base):
     """Return list of problems: missing, invalid, duplicate ids."""
     problems, seen = [], {}
-    for p in sorted(Path(base, "memories").rglob("*.md")):
+    for p in sorted(Path(base, "knowledge").rglob("*.md")):
         fm, _ = frontmatter(p.read_text())
         if fm is None:
             problems.append(f"{p}: no frontmatter"); continue
@@ -87,7 +87,7 @@ def check(base):
             seen[si] = p
     # dangling [[id]] links
     all_ids = set(seen) | set(collect_ids(base))
-    for p in sorted(Path(base, "memories").rglob("*.md")):
+    for p in sorted(Path(base, "knowledge").rglob("*.md")):
         for lm in LINK_RE.finditer(p.read_text()):
             if lm.group(1) not in all_ids:
                 problems.append(f"{p}: dangling link [[{lm.group(1)}]]")
@@ -101,7 +101,7 @@ def add_section_ids(base, min_sections=1):
     Skips headings inside fenced code blocks. Returns [(path, heading, id)]."""
     existing = set(collect_ids(base))
     added = []
-    for p in sorted(Path(base, "memories").rglob("*.md")):
+    for p in sorted(Path(base, "knowledge").rglob("*.md")):
         text = p.read_text()
         fm, body = frontmatter(text)
         if fm is None or p.name.startswith("_"):

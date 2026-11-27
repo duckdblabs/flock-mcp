@@ -5,12 +5,12 @@ A base is a git repo:
 ```
 <base>/
   config.toml
-  memories/<area>/<topic>.md
+  knowledge/<area>/<topic>.md
   inbox/                      capture drafts awaiting review
   index/                      built by CI, published as release artifact, not committed
   CODEOWNERS                  owner map for the engineering profile
   .github/ISSUE_TEMPLATE/undocumented.yml
-  .github/workflows/index.yml     on push to memories/
+  .github/workflows/index.yml     on push to knowledge/
   .github/workflows/sweep.yml     weekly
   .github/workflows/stale.yml     monthly
   log/                        only if this repo is also its own log_repo
@@ -23,7 +23,7 @@ profile    = "engineering"             # file in flock-mcp/profiles/
 visibility = "private"                 # private | public
 repo       = "duckdblabs/ducklabs-code-knowledge"
 log_repo   = "duckdblabs/ducklabs-code-knowledge"   # must be private; public bases point elsewhere
-index_url  = "release:latest/memories.duckdb"
+index_url  = "release:latest/knowledge.duckdb"
 
 [scope]
 repos = ["duckdb/duckdb", "duckdb/duckdb-httpfs", "duckdb/duckdb-aws"]   # engineering profile

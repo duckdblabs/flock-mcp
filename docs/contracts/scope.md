@@ -17,6 +17,6 @@ prefix with the caller's scope. A `git/duckdb/convention.md` hit ranks above a `
 equal score for a caller in `git/duckdb/duckdb-httpfs`. `prefix` narrows explicitly.
 
 ## Owners
-CODEOWNERS is path-based already, so an owner at `memories/git/duckdb/` answers for every repo
+CODEOWNERS is path-based already, so an owner at `knowledge/git/duckdb/` answers for every repo
 below unless a deeper line overrides. Same for `undocumented` issues: `area:` is the deepest
 prefix the question clearly belongs to.

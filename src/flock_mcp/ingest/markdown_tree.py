@@ -1,4 +1,4 @@
-"""Generic: walk a tree of markdown, write each file into <base>/memories/<area>/<stem>.md
+"""Generic: walk a tree of markdown, write each file into <base>/knowledge/<area>/<stem>.md
 with contract frontmatter (id, repo, topic, kind, owner, last_verified, sources)."""
 import re, subprocess
 from pathlib import Path
@@ -32,7 +32,7 @@ def ingest(src: Path, base: Path, area_of, owner: str, keep=lambda rel: True,
     frontmatter (the path is the scope) but handy for adapters/logging.
     Returns (n_written, [skipped])."""
     src, base = Path(src).resolve(), Path(base).resolve()
-    used = set(ids.collect_ids(base)) if (base / "memories").exists() else set()
+    used = set(ids.collect_ids(base)) if (base / "knowledge").exists() else set()
     n, skipped = 0, []
     for f in sorted(src.rglob("*.md")):
         rel = f.relative_to(src)
@@ -52,7 +52,7 @@ def ingest(src: Path, base: Path, area_of, owner: str, keep=lambda rel: True,
               f"kind: {kind_of(f.stem)}", f'owner: "{owner}"', f"last_verified: {date}", "sources:"]
         fm += [f"  - {s}" for s in sources]
         fm += ["---", ""]
-        dst = base / "memories" / area / f.name
+        dst = base / "knowledge" / area / f.name
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text("\n".join(fm) + text)
         n += 1

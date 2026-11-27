@@ -1,5 +1,5 @@
-"""Adapter: ducklabs-flock layout. shared_memories/git/<o>/<r>/*.md and a kept subset of
-shared_memories/generic/*.md. follow-ups/ are NOT knowledge and are left to flock."""
+"""Adapter: ducklabs-flock layout. shared_knowledge/git/<o>/<r>/*.md and a kept subset of
+shared_knowledge/generic/*.md. follow-ups/ are NOT knowledge and are left to flock."""
 from pathlib import Path
 from . import markdown_tree as mt
 
@@ -23,6 +23,6 @@ def ingest(flock_clone: Path, base: Path, owner="@carlopi"):
     sha = mt.git_short_sha(flock_clone)
     return mt.ingest(
         src, base, area_of=area_of, owner=owner,
-        sources_of=lambda rel: [f"flock:shared_memories/{rel}@{sha}"],
-        date_of=lambda rel: mt.git_last_date(flock_clone, f"shared_memories/{rel}"),
+        sources_of=lambda rel: [f"flock:shared_knowledge/{rel}@{sha}"],
+        date_of=lambda rel: mt.git_last_date(flock_clone, f"shared_knowledge/{rel}"),
     )

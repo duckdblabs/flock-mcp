@@ -1,16 +1,16 @@
 # Contract: memory file
 
 One topic per file. Markdown with YAML frontmatter. **The path is the scope.** The tree under
-`memories/` is a human taxonomy of any depth, and a memory applies to everything below its
+`knowledge/` is a human taxonomy of any depth, and a memory applies to everything below its
 directory:
 
 ```
-memories/git/convention.md                       every git repo we touch
-memories/git/duckdb/convention.md                every repo in the duckdb org
-memories/git/duckdb/duckdb/_overview.md          one repo
-memories/git/duckdb/duckdb/execution/...         a subsystem
-memories/git/duckdb/duckdb/execution/vector_size/...   deeper, when it earns it
-memories/generic/...                             not tied to code at all
+knowledge/git/convention.md                       every git repo we touch
+knowledge/git/duckdb/convention.md                every repo in the duckdb org
+knowledge/git/duckdb/duckdb/_overview.md          one repo
+knowledge/git/duckdb/duckdb/execution/...         a subsystem
+knowledge/git/duckdb/duckdb/execution/vector_size/...   deeper, when it earns it
+knowledge/generic/...                             not tied to code at all
 ```
 
 Nothing in the frontmatter repeats the path. There is no required `repo:` or `subsystem:`; the

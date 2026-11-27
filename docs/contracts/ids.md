@@ -15,7 +15,7 @@ Minted by `km id` (file) or `km id --section` (section). Never reused, never han
   an id and nothing else.
 
 ## Resolution order
-file id → section id → `aliases:` of any file → `memories/_retired.toml` → not found (CI fails for
+file id → section id → `aliases:` of any file → `knowledge/_retired.toml` → not found (CI fails for
 a dangling `[[id]]` link).
 
 ## Moves keep ids
@@ -25,7 +25,7 @@ a dangling `[[id]]` link).
 | file → section of another file | file id becomes `{#id}` on the heading; its `aliases:` move to the host file. |
 | merge two files | survivor keeps its id, absorbed id goes to `aliases:`. |
 | rename or move a file | nothing; paths are not references. |
-| retire | `memories/_retired.toml`: `n8vzq = { reason = "...", see = "k7qxm" }`. |
+| retire | `knowledge/_retired.toml`: `n8vzq = { reason = "...", see = "k7qxm" }`. |
 
 ## `k7qxm#n8vzq`
 Display form only, for humans reading an answer. Stored references, log rows (`top_id`),

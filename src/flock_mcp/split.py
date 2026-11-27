@@ -48,7 +48,7 @@ def _fm_sources(fm):
     return [l.strip()[2:] for l in m.group(1).splitlines()] if m else []
 
 def split_file(base: Path, path: Path, only=None, stub=False, drafts_dir="inbox/drafts", subdirs=True):
-    """Split `path` (under base/memories). only: set of section ids to split, or None for all.
+    """Split `path` (under base/knowledge). only: set of section ids to split, or None for all.
     subdirs: place each new file in an inferred facet subdirectory (the tree is the taxonomy).
     Returns dict(written=[...], drafts=[...], overview=path)."""
     base, path = Path(base).resolve(), Path(path).resolve()

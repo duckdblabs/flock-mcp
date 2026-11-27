@@ -2,7 +2,7 @@
 """ingest.py flock <flock-clone> <base> [--owner @alias]
    ingest.py tree  <dir> <base> --area <python-expr-or-'flat'> [--owner @alias]
 
-Thin CLI over flock_mcp.ingest. `tree` with --area flat puts everything under memories/generic/."""
+Thin CLI over flock_mcp.ingest. `tree` with --area flat puts everything under knowledge/generic/."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
