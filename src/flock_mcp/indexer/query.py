@@ -1,5 +1,27 @@
 """Search and resolution over knowledge.duckdb. Pure SQL; used by the server, the CLI, and tests."""
-import duckdb
+import duckdb, re
+
+STOP = set("""a an the and or of to in on for with by from at as is are was were be been being do does did how what
+why when where which who whom this that these those it its into about over under vs versus can could should would
+will may might must i we you they me us them my our your their there here than then so if not no yes work works
+working use using used get got make makes made way ways thing things mean means""".split())
+TOK = re.compile(r"[a-z0-9_]{2,}")
+
+def content_terms(q: str) -> list[str]:
+    return [t for t in TOK.findall(q.lower()) if t not in STOP]
+
+def coverage(terms: list[str], text: str) -> float:
+    """Fraction of the query's content terms that occur in the hit (heading + body). Prefix match
+    so 'views' covers 'view' and 'vector' covers 'vectors'."""
+    if not terms:
+        return 1.0
+    low = text.lower()
+    hit = 0
+    for t in terms:
+        stem = t[:-1] if len(t) > 4 and t.endswith("s") else t
+        if stem in low:
+            hit += 1
+    return hit / len(terms)
 
 def connect(index_path: str, read_only=True):
     con = duckdb.connect(index_path, read_only=read_only)
@@ -20,7 +42,7 @@ def search(con, q: str, prefix: str | None = None, kind: str | None = None, call
     )
     SELECT f.id AS file_id, sc.sid, f.path, f.scope, f.kind, f.owner, f.last_verified, f.title,
            sc.heading, sc.position,
-           left(sc.body, 400) AS snippet,
+           sc.body AS body,
            sc.bm25 * (1 + 0.15 * ?::DOUBLE * len(
               list_filter(range(1, len(str_split(f.scope, '/')) + 1),
                           lambda i: str_split(f.scope, '/')[1:i] = str_split(?::VARCHAR, '/')[1:i])
@@ -34,8 +56,24 @@ def search(con, q: str, prefix: str | None = None, kind: str | None = None, call
     if kind:
         sql += " AND f.kind = ?"; params.append(kind)
     sql += " ORDER BY score DESC LIMIT ?"; params.append(limit)
-    cols = [d[0] for d in con.execute(sql, params).description]
-    return [dict(zip(cols, r)) for r in con.execute(sql, params).fetchall()]
+    cur = con.execute(sql, params)
+    cols = [d[0] for d in cur.description]
+    terms = content_terms(q)
+    out = []
+    for r in cur.fetchall():
+        h = dict(zip(cols, r))
+        h["coverage"] = round(coverage(terms, f"{h['title']} {h['heading']} {h['body']}"), 2)
+        h["snippet"] = (h.pop("body") or "")[:400]
+        out.append(h)
+    return out
+
+def is_miss(hits: list[dict], miss_score: float, min_coverage: float = 0.67) -> bool:
+    """A hit counts only if it scores above the floor AND covers most of the question's content terms.
+    BM25 alone is not comparable across queries; one shared common word can score high."""
+    if not hits:
+        return True
+    top = hits[0]
+    return top["score"] < miss_score or top["coverage"] < min_coverage
 
 def resolve(con, i: str):
     """One namespace: file -> section -> alias -> retired. Returns dict or None."""

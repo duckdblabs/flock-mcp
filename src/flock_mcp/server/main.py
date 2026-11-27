@@ -16,9 +16,14 @@ def build_server(base_args, default_scope=None) -> MCPServer:
     alias = T.whoami()
     opened_this_session: set = set()
     server = MCPServer("knowledge", instructions=(
-        "Team knowledge base. Call search_memories before reading code for how-to / where-is / why-does-CI "
-        "questions; cite hits by id like [k7qxm]. If the top score is below the reported threshold and you had "
-        "to dig, call log_miss with your partial answer (once per topic per session)."))
+        "Team knowledge base of curated, human-reviewed notes about the codebases in scope: internals, design "
+        "decisions, conventions, gotchas, build and test recipes, history of why things are the way they are. "
+        "Call search_memories FIRST for any question about how the code works, why it is designed that way, what "
+        "a concept means in this codebase, where something lives, how to build/test/debug it, or what broke before. "
+        "Examples: 'what are secure views', 'how does vector size work', 'why does CI run without RTTI', 'how do I "
+        "run the MinIO tests locally'. It is one cheap call; grep and reading code come after. Cite hits by id "
+        "like [k7qxm]. Trust is_miss: when true, answer from code, then call log_miss once with your partial "
+        "answer so the gap gets documented."))
 
     def _client(ctx):
         try:
@@ -35,9 +40,11 @@ def build_server(base_args, default_scope=None) -> MCPServer:
             raise ValueError(f"unknown base {base!r}; have {sorted(by_name)}")
         return [by_name[base]]
 
-    @server.tool(description="Search the knowledge base(s). Returns ranked sections with ids to cite, owner, "
-                             "last_verified, and the miss threshold. prefix narrows (e.g. git/duckdb/duckdb-httpfs); "
-                             "scope boosts hits near the caller's working directory.")
+    @server.tool(description="Search curated team knowledge about the codebase: internals, design decisions, "
+                             "concepts, conventions, gotchas, build/test recipes, history. Use before grep or reading "
+                             "code for any 'what is / how does / why / where / how do I' question. Returns ranked "
+                             "sections with ids to cite, coverage of your terms, owner, last_verified, and is_miss. "
+                             "prefix narrows (e.g. git/duckdb/duckdb-httpfs); scope boosts hits near your directory.")
     def search_memories(query: str, base: str | None = None, prefix: str | None = None, kind: str | None = None,
                         scope: str | None = None, limit: int = 8, ctx: Context = None) -> dict:
         hits = []
@@ -50,10 +57,13 @@ def build_server(base_args, default_scope=None) -> MCPServer:
         hits.sort(key=lambda h: -h["score"]); hits = hits[:limit]
         top = hits[0] if hits else None
         thr = min(b.config.get("thresholds", {}).get("miss_score", 2.5) for b in bases)
+        miss = Q.is_miss(hits, thr)
         L.write_row(top["base"] if top else (base or bases[0].name), dict(
             alias=alias, session=session, client=_client(ctx), tool="search_memories", question=query,
-            prefix=prefix, hits=len(hits), top_score=top["score"] if top else None, top_id=top["cite"] if top else None))
-        return {"hits": hits, "miss_threshold": thr, "is_miss": (top is None or top["score"] < thr),
+            prefix=prefix, hits=len(hits), top_score=(top["score"] * top["coverage"]) if top else None,
+            top_id=top["cite"] if top else None))
+        return {"hits": hits, "miss_threshold": thr, "is_miss": miss,
+                "miss_rule": "top score >= threshold AND top hit covers >= 2/3 of your content terms",
                 "bases_searched": [b.name for b in _pick(base)]}
 
     @server.tool(description="Fetch a memory by id (file or section id) or by path. Returns full markdown and metadata.")
