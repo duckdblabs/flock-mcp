@@ -6,7 +6,7 @@ File: `<log_repo>/log/<alias>/<YYYY-MM-DD>.ndjson`. Per-alias files never confli
 ```json
 {"ts":"2026-11-27T14:03:11Z","alias":"carlopi","session":"a1b2","client":"claude-code/2.1",
  "tool":"search_memories","base":"ducklabs-code-knowledge","question":"httpfs 403 range refresh",
- "repo":"duckdb/duckdb-httpfs","hits":3,"top_score":0.81,"top_path":"git/duckdb/duckdb-httpfs/range-request-refresh.md",
+ "repo":"duckdb/duckdb-httpfs","hits":3,"top_score":0.81,"top_id":"k7qxm",
  "matched_issue":null,"partial_answer":null}
 ```
 
@@ -22,7 +22,7 @@ File: `<log_repo>/log/<alias>/<YYYY-MM-DD>.ndjson`. Per-alias files never confli
 | repo | string or null | filter argument if given |
 | hits | int | |
 | top_score | float or null | |
-| top_path | string or null | |
+| top_id | string or null | memory id, survives renames |
 | matched_issue | int or null | set by log_miss |
 | partial_answer | string or null | set by log_miss, redacted |
 

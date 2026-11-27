@@ -16,6 +16,7 @@ area: git/duckdb/duckdb-httpfs
 owner: @alice
 first-seen: 2026-11-20
 closed-by:
+memory:                 # id of the memory that answered, set when closed
 
 ## Question
 How does httpfs refresh a range request after a 403?

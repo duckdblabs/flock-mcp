@@ -5,9 +5,11 @@ where `<area>` follows the profile's `areas` scheme, e.g. `git/duckdb/duckdb-htt
 
 ```markdown
 ---
+id: k7qxm                           # stable, 5 chars lowercase Crockford base32, minted by `km id`
 repo: duckdb/duckdb-httpfs          # or area key for non-code profiles
 topic: range-request-refresh        # equals the filename stem
-kind: gotcha                        # one of profile.kinds
+kind: gotcha                        # one of profile.kinds; `overview` is reserved for _overview.md
+subsystem: storage                  # optional, profile-defined facet
 owner: "@alice"                     # GitHub handle or team; sweep assigns issues to it
 last_verified: 2026-11-20           # date, or CI run timestamp when examples are executable
 sources:                            # typed, required for public bases
@@ -16,7 +18,8 @@ sources:                            # typed, required for public bases
   - docs:https://duckdb.org/docs/...
   - test:test/sql/copy/csv/foo.test
 versions: [">=1.2"]                 # optional, SQL profile
-links: [git/duckdb/duckdb/external-file-cache]   # optional, other memories
+links: [[8f2nq]]                    # optional, other memories by id
+aliases: []                         # ids this file absorbed (split, merge, rename)
 ---
 # Title a newcomer can read
 
@@ -24,6 +27,14 @@ One paragraph of context. Then the recipe, imperative. 5 to 60 lines.
 ```
 
 Rules
+- `id` is required, unique across the base including aliases, never reused. A retired memory keeps
+  its id in `memories/_retired.toml` with a pointer, so old citations resolve.
+- A file is ONE topic. `##` sections are parts of that topic. If a section could carry its own title
+  and be asked about alone, it is a topic and gets its own file.
+- `_overview.md` per area (`kind: overview`) is the only multi-topic file: 20 to 40 lines, links only,
+  no lessons. It is boot context, not a search hit.
+- Everything external cites the id, not the path: agent answers `[k7qxm]`, issues `memory: k7qxm`,
+  log rows `top_id`, cross-links `[[k7qxm]]`.
 - `repo`, `topic`, `kind`, `owner`, `last_verified` are required. `sources` required when `base.visibility = public`.
 - `kind` must be in the profile's list. Indexer rejects otherwise.
 - Sections split on `##` headings for indexing. A file with no `##` is one chunk.

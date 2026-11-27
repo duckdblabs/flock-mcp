@@ -1,0 +1,75 @@
+"""Stable short ids for memories: 5 chars, lowercase Crockford base32 (no i l o u)."""
+import re, secrets
+from pathlib import Path
+
+ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{5}$")
+FM_ID_RE = re.compile(r"^id:\s*([^\s#]+)", re.M)
+
+def mint(existing):
+    while True:
+        cand = "".join(secrets.choice(ALPHABET) for _ in range(5))
+        if cand not in existing:
+            return cand
+
+def is_valid(s):
+    return bool(ID_RE.match(s))
+
+def frontmatter(text):
+    """Return (frontmatter_str, body) or (None, text)."""
+    if not text.startswith("---\n"):
+        return None, text
+    end = text.find("\n---\n", 4)
+    if end < 0:
+        return None, text
+    return text[4:end], text[end + 5:]
+
+def collect_ids(base):
+    """Map id -> path for every memory under <base>/memories (also aliases)."""
+    found = {}
+    for p in sorted(Path(base, "memories").rglob("*.md")):
+        fm, _ = frontmatter(p.read_text())
+        if not fm:
+            continue
+        m = FM_ID_RE.search(fm)
+        if m:
+            found.setdefault(m.group(1), p)
+        am = re.search(r"^aliases:\s*\[([^\]]*)\]", fm, re.M)
+        if am:
+            for a in re.split(r"[,\s]+", am.group(1).strip()):
+                if a:
+                    found.setdefault(a, p)
+    return found
+
+def add_missing_ids(base):
+    """Add `id:` as the first frontmatter line to memories lacking one. Returns [(path, id)]."""
+    existing = collect_ids(base)
+    added = []
+    for p in sorted(Path(base, "memories").rglob("*.md")):
+        text = p.read_text()
+        fm, body = frontmatter(text)
+        if fm is None or FM_ID_RE.search(fm):
+            continue
+        new = mint(set(existing))
+        existing[new] = p
+        p.write_text(f"---\nid: {new}\n{fm}\n---\n{body}")
+        added.append((p, new))
+    return added
+
+def check(base):
+    """Return list of problems: missing, invalid, duplicate ids."""
+    problems, seen = [], {}
+    for p in sorted(Path(base, "memories").rglob("*.md")):
+        fm, _ = frontmatter(p.read_text())
+        if fm is None:
+            problems.append(f"{p}: no frontmatter"); continue
+        m = FM_ID_RE.search(fm)
+        if not m:
+            problems.append(f"{p}: missing id"); continue
+        i = m.group(1)
+        if not is_valid(i):
+            problems.append(f"{p}: invalid id {i!r}")
+        if i in seen:
+            problems.append(f"{p}: duplicate id {i} (also {seen[i]})")
+        seen[i] = p
+    return problems

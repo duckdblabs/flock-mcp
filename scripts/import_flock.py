@@ -9,6 +9,8 @@ Follow-ups are copied verbatim to inbox/follow-ups/ to become issues later.
 """
 import re, shutil, subprocess, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from flock_mcp import ids
 
 GENERIC_KEEP = {
     "aarch64-al2023-builder-image", "bug-repro", "code-review", "fork-merge",
@@ -45,6 +47,7 @@ def main():
     flock, base = Path(args[0]).resolve(), Path(args[1]).resolve()
     sha = head_sha(flock)
     n_mem = n_fu = 0
+    used = set(ids.collect_ids(base)) if (base / 'memories').exists() else set()
     for src in sorted((flock / "shared_memories").rglob("*.md")):
         rel = src.relative_to(flock)
         parts = rel.parts[1:]  # drop shared_memories/
@@ -59,8 +62,10 @@ def main():
         body = src.read_text()
         if body.startswith("---\n"):
             print(f"skip (has frontmatter): {rel}"); continue
+        new_id = ids.mint(used); used.add(new_id)
         fm = "\n".join([
             "---",
+            f"id: {new_id}",
             f"repo: {repo_key}",
             f"topic: {src.stem}",
             f"kind: {infer_kind(src.stem)}",
