@@ -43,6 +43,13 @@ def _glob(base: str | None) -> str:
 
 def connect(base: str | None = None):
     con = duckdb.connect()
+    import glob
+    if not glob.glob(_glob(base)):
+        con.execute("""CREATE VIEW log AS SELECT NULL::TIMESTAMPTZ ts, NULL::VARCHAR base, NULL::VARCHAR alias,
+            NULL::VARCHAR session, NULL::VARCHAR client, NULL::VARCHAR tool, NULL::VARCHAR question,
+            NULL::VARCHAR prefix, NULL::INTEGER hits, NULL::DOUBLE top_score, NULL::VARCHAR top_id,
+            NULL::INTEGER matched_issue, NULL::VARCHAR partial_answer WHERE false""")
+        return con
     con.execute(f"""CREATE VIEW log AS
         SELECT * FROM read_ndjson('{_glob(base)}', union_by_name=true, ignore_errors=true,
             columns={{ts:'TIMESTAMPTZ', base:'VARCHAR', alias:'VARCHAR', session:'VARCHAR', client:'VARCHAR',
