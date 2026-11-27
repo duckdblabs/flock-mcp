@@ -1,7 +1,8 @@
 # Contract: log row
 
-One JSON object per line. Written only by the server. Read only by the sweep.
-File: `<log_repo>/log/<alias>/<YYYY-MM-DD>.ndjson`. Per-alias files never conflict.
+One JSON object per line. Written only by the server, **kept on this machine**:
+`~/.local/state/flock-mcp/log/<base>/<YYYY-MM-DD>.ndjson`. It never goes to a repo. The shared
+signal is the `undocumented` issue, not the log.
 
 ```json
 {"ts":"2026-11-27T14:03:11Z","alias":"carlopi","session":"a1b2","client":"claude-code/2.1",
@@ -28,17 +29,19 @@ File: `<log_repo>/log/<alias>/<YYYY-MM-DD>.ndjson`. Per-alias files never confli
 
 Rules
 - The row is written after redaction. Redaction patterns come from the profile plus base config.
-- Rows for a public base still go to the private `log_repo`.
-- `flock-mcp log --off` disables logging for this machine.
+- `flock-mcp log --off` disables logging for this machine; `flock-mcp stats` reads it.
 
-## Sync (docs/contracts/scope.md has the read side)
-The server's cache clone of the base is the channel. A background thread ticks while the server runs:
-- **pull**, every `refresh_minutes` (default 60): `git pull --ff-only` the base; rebuild the index
-  if the knowledge sha changed.
-- **push**, once a day and at shutdown: commit the local rows to `log/<alias>/<YYYY-MM-DD>.ndjson`
-  on branch `log/<alias>` of `log_repo` and push that branch. Never `main`; never a PR. Per-alias
-  branches cannot conflict. The weekly sweep reads all `log/*` branches.
-- A machine that was off catches up at the next server start (first tick runs immediately).
-- `flock-mcp sync` does one pull+push tick for people who prefer cron or launchd.
-- `log_repo` must be private. When it differs from the base repo, the server keeps a second cache
-  clone for it.
+## What leaves the machine
+Only issues. Two paths, both explicit and attributed to the person:
+- `log_miss`, called by the agent during a session.
+- the **local weekly tick**: the server clusters this machine's low-score rows; a cluster asked
+  `cluster_asks` times with no `log_miss` opens or bumps the issue itself (after dedupe), with the
+  questions as the body. Cross-person demand shows up as "asked again" comments on the issue.
+
+## Sync
+The cache clone of the base is pulled every `refresh_minutes` and re-indexed when the sha moves.
+There is no push. The Actions sweep works on issues only (escalation, digest, stale).
+
+## Optional aggregate telemetry
+`[log] sink = "s3://bucket/prefix"` makes the server also write daily Parquet there. Off by default.
+A bucket, queried with DuckDB; never a server.

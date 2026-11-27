@@ -34,7 +34,7 @@ code: src/httpfs.cpp HTTPFileHandle::Read, no comment on retry
 ```
 
 Rules
-- `asked` is incremented by `log_miss` on dedupe match and by the sweep for log rows that match.
+- `asked` is incremented by `log_miss` on dedupe match and by the local weekly tick for clusters that match.
 - `asked-public` is set by the public-demand capture plugin (duplicates, upvotes) for public bases.
 - Assignee is `owner` from the nearest memory's frontmatter, else the owner map, else unassigned.
 - Dedupe: embedding similarity against open `undocumented` issues in the base, threshold from config.

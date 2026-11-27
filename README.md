@@ -3,7 +3,7 @@
 A generic tool that turns a folder of markdown memories into something agents can
 search over MCP, and turns what they *cannot* find into documentation work for a
 human. No backend: a local stdio server, a DuckDB index, a git repo, GitHub issues,
-and a weekly GitHub Actions job.
+and a weekly GitHub Actions job over issues.
 
 Status: skeleton. Contracts first, code second. See `docs/contracts/`.
 
@@ -26,7 +26,7 @@ knowledge/*.md ──► indexer ──► knowledge.duckdb ──► server ─
 |---|---|---|---|
 | indexer | memory format, chunking, embeddings | `knowledge/` | `knowledge.duckdb` |
 | server | four MCP tools, log row, miss dedupe | index, `gh` token | log rows, issues |
-| sweep | clustering, escalation ladder, digest | `log/`, open issues | issues, Slack post |
+| sweep | escalation ladder, digest, stale | open issues | issues, Slack post |
 | ingest | bring existing markdown into a base: frontmatter, ids, section ids | a tree of .md, via an adapter (flock, plain tree) | files under `knowledge/` |
 | capture | mining existing sources into topic files on a branch | transcripts, flock follow-ups, tickets, docs | a PR |
 | skill | agent instructions per domain | profile | SKILL.md |
@@ -57,7 +57,7 @@ two bases with different profiles, zero lines of server or sweep code differ.
 1. One topic per memory file, with typed frontmatter and a stable 5-char id. Sections may carry an id too; ids survive moves (`docs/contracts/ids.md`).
 2. Nothing lands in `knowledge/` without a PR. The PR is the inbox; agents write issues, capture plugins open PRs.
 3. Every answer PR closes an `undocumented` issue.
-4. The server never reads `log/`. The sweep never serves queries.
+4. The question log never leaves the machine. Only issues do.
 5. A miss is never routed into a public base by guesswork.
 
 ## Lineage

@@ -12,7 +12,6 @@ A base is a git repo:
   .github/workflows/index.yml     on push to knowledge/
   .github/workflows/sweep.yml     weekly
   .github/workflows/stale.yml     monthly
-  log/                        only if this repo is also its own log_repo
 ```
 
 ```toml
@@ -21,7 +20,6 @@ name       = "ducklabs-code-knowledge"
 profile    = "engineering"             # file in flock-mcp/profiles/
 visibility = "private"                 # private | public
 repo       = "duckdblabs/ducklabs-code-knowledge"
-log_repo   = "duckdblabs/ducklabs-code-knowledge"   # must be private; public bases point elsewhere
 index_url  = "release:latest/knowledge.duckdb"
 
 [scope]
@@ -42,6 +40,10 @@ owners  = "CODEOWNERS"     # or inline table for non-code profiles
 [digest]
 slack_webhook_secret = "SLACK_WEBHOOK"
 day = "monday"
+
+[log]
+# the question log stays on each machine; optional aggregate sink, off by default
+# sink = "s3://bucket/prefix"
 
 [redact]
 patterns = ["(?i)customer[- ]\\w+", "T\\d{9,}", "arn:aws:[^ ]+"]
