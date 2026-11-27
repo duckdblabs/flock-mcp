@@ -30,6 +30,9 @@ memories/*.md ──► indexer ──► memories.duckdb ──► server ─�
 | capture | mining existing sources into reviewable drafts | transcripts, tickets, docs | one markdown dump |
 | skill | agent instructions per domain | profile | SKILL.md |
 
+A new base starts from the template repo `template-knowledge` (issue template, workflows,
+`config.toml`, `CODEOWNERS`). This repo ships no base files of its own.
+
 One server serves many **bases**. A base is a repo laid out per `docs/contracts/config.md`
 and described by a **profile** in `profiles/`. The proof that this tool is generic:
 two bases with different profiles, zero lines of server or sweep code differ.
