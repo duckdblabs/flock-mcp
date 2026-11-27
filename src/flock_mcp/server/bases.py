@@ -33,6 +33,11 @@ def _clone_or_pull(url: str, cache: Path, refresh_minutes: int) -> Path:
         stamp.touch()
     return dst
 
+def _owner_repo(url: str) -> str | None:
+    import re
+    m = re.search(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$", url)
+    return f"{m.group(1)}/{m.group(2)}" if m else None
+
 def ensure_index(path: Path, cache: Path) -> Path:
     cfg = load_base_config(path)
     out = cache / "index" / f"{cfg['base']['name']}.duckdb"
@@ -62,6 +67,11 @@ def load_bases(base_args: list[str] | None = None, config_path: Path = DEFAULT_C
     for e in entries:
         path = Path(e["path"]).expanduser().resolve() if "path" in e else _clone_or_pull(e["url"], cache, refresh)
         bcfg = load_base_config(path)
+        if "url" in e:
+            derived = _owner_repo(e["url"])
+            declared = bcfg["base"].get("repo")
+            if declared and derived and derived.lower() != declared.lower():
+                raise SystemExit(f"{e['url']}: config.toml says repo = {declared!r}; refusing to file issues to the wrong tracker")
         idx = ensure_index(path, cache)
         b = Base(name=bcfg["base"]["name"], path=path, visibility=bcfg["base"].get("visibility", "private"),
                  profile=bcfg["base"]["profile"], index=idx, config=bcfg)
