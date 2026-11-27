@@ -17,6 +17,8 @@ repo = "duckdblabs/duckdb-sql-knowledge"
 enabled = false
 
 [log]
-# where this machine's rows go before the daily push; the base's log_repo decides the remote
+# where this machine's rows go before the daily push; the base's log_repo decides the remote.
+# Pushed to branch log/<alias> of log_repo, never main. `flock-mcp sync` forces a tick.
 local_dir = "~/.local/state/flock-mcp/log"
 push = true
+push_every_hours = 24
