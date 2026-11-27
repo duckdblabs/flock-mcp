@@ -27,6 +27,7 @@ memories/*.md ──► indexer ──► memories.duckdb ──► server ─�
 | indexer | memory format, chunking, embeddings | `memories/` | `memories.duckdb` |
 | server | four MCP tools, log row, miss dedupe | index, `gh` token | log rows, issues |
 | sweep | clustering, escalation ladder, digest | `log/`, open issues | issues, Slack post |
+| ingest | bring existing markdown into a base: frontmatter, ids, section ids | a tree of .md, via an adapter (flock, plain tree) | files under `memories/` |
 | capture | mining existing sources into reviewable drafts | transcripts, tickets, docs | one markdown dump |
 | skill | agent instructions per domain | profile | SKILL.md |
 
