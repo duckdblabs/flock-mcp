@@ -95,3 +95,16 @@ def load_bases(base_args: list[str] | None = None, config_path: Path = DEFAULT_C
         b.con = Q.connect(str(b.index))
         bases.append(b)
     return bases
+
+
+def refresh(b: Base, refresh_minutes: int = 60):
+    """Pull (if the base came from a remote) and rebuild/reconnect when the knowledge sha moved."""
+    stamp = b.path / ".flock-mcp-synced"
+    if stamp.exists() and time.time() - stamp.stat().st_mtime > refresh_minutes * 60:
+        subprocess.run(["git", "-C", str(b.path), "pull", "-q", "--ff-only"], check=False)
+        stamp.touch()
+    sha = git_sha(b.path)
+    if Q.stats(b.con).get("knowledge_sha") != sha:
+        b.con.close()
+        b.index = ensure_index(b.path, b.index.parent.parent)
+        b.con = Q.connect(str(b.index))

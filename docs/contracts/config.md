@@ -26,8 +26,8 @@ index_url  = "release:latest/knowledge.duckdb"
 repos = ["duckdb/duckdb", "duckdb/duckdb-httpfs", "duckdb/duckdb-aws"]   # engineering profile
 
 [thresholds]
-miss_score      = 0.55     # below this, search counts as a miss
-dedupe_sim      = 0.85     # issue dedupe
+miss_score      = 2.5      # BM25 top score below this is a miss
+dedupe_sim      = 0.5      # token overlap with an open issue to count as the same question
 cluster_people  = 2        # weekly: distinct askers to open an issue
 cluster_asks    = 3        # weekly: asks by one person to open an issue
 escalate_asked  = 5
