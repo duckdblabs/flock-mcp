@@ -67,9 +67,11 @@ def search(con, q: str, prefix: str | None = None, kind: str | None = None, call
         out.append(h)
     return out
 
-def is_miss(hits: list[dict], miss_score: float, min_coverage: float = 0.67) -> bool:
+def is_miss(hits: list[dict], miss_score: float = 3.0, min_coverage: float = 0.5) -> bool:
     """A hit counts only if it scores above the floor AND covers most of the question's content terms.
-    BM25 alone is not comparable across queries; one shared common word can score high."""
+    BM25 alone is not comparable across queries; one shared common word can score high.
+    Defaults (3.0, 0.5) come from a 92-question judged replay on 2026-11-27: floor 3.0 agreed best with
+    the judge (74% at coverage 0.34, 68% at 0.5); 0.5 keeps single-common-word hits like "views" out."""
     if not hits:
         return True
     top = hits[0]

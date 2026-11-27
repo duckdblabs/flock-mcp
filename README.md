@@ -54,7 +54,11 @@ two bases with different profiles, zero lines of server or sweep code differ.
 - `scripts/review.py --events` — joins Claude Code transcripts with the server's calls: for each
   search, did the agent open a returned id, cite it to the human, search again, or escalate.
   Read-only over `~/.claude/projects`; nothing leaves the machine.
-- `km eval` (planned) — Recall@3, MRR, AUC of top score over a gold set grown from closed issues.
+- `scripts/replay.py --cwd PREFIX [--judge]` — real questions from past transcripts replayed against the
+  index; `--judge` asks headless Claude whether the hits would have answered. Reports answer rate, the
+  miss rule's confusion matrix, attractor ids, unanswered questions. First run (2026-11-27, 92 real
+  questions): answer rate 0.33, miss rule 74% agreement at floor 3.0.
+- `km eval` (planned) — Recall@3, MRR, AUC over a gold set grown from closed issues.
 
 ## Instances
 

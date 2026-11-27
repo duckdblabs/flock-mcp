@@ -56,14 +56,15 @@ def build_server(base_args, default_scope=None) -> MCPServer:
                 hits.append(h)
         hits.sort(key=lambda h: -h["score"]); hits = hits[:limit]
         top = hits[0] if hits else None
-        thr = min(b.config.get("thresholds", {}).get("miss_score", 2.5) for b in bases)
-        miss = Q.is_miss(hits, thr)
+        thr = min(b.config.get("thresholds", {}).get("miss_score", 3.0) for b in bases)
+        mincov = min(b.config.get("thresholds", {}).get("min_coverage", 0.5) for b in bases)
+        miss = Q.is_miss(hits, thr, mincov)
         L.write_row(top["base"] if top else (base or bases[0].name), dict(
             alias=alias, session=session, client=_client(ctx), tool="search_memories", question=query,
             prefix=prefix, hits=len(hits), top_score=(top["score"] * top["coverage"]) if top else None,
             top_id=top["cite"] if top else None))
         return {"hits": hits, "miss_threshold": thr, "is_miss": miss,
-                "miss_rule": "top score >= threshold AND top hit covers >= 2/3 of your content terms",
+                "miss_rule": f"hit = top score >= {thr} AND top hit covers >= {mincov:.0%} of your content terms; coverage is per hit, judge borderline cases yourself",
                 "bases_searched": [b.name for b in _pick(base)]}
 
     @server.tool(description="Fetch a memory by id (file or section id) or by path. Returns full markdown and metadata.")
