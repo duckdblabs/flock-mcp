@@ -7,7 +7,7 @@ refresh_minutes = 60
 alias = ""                     # empty: resolve once from `gh api user`
 
 [[bases]]
-# local checkout, config.toml inside it says profile, visibility, log_repo, thresholds
+# local checkout; its config.toml says profile, visibility, repo (where issues and PRs go), thresholds
 path = "~/ddd/knowledge-mcp/ducklabs-code-knowledge"
 
 [[bases]]
