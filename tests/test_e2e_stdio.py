@@ -11,7 +11,7 @@ def val(r):
 
 async def main(base):
     logdir = tempfile.mkdtemp(prefix="flock-log-")
-    exe = str(Path(sys.executable).parent / "flock-mcp")
+    exe = os.environ.get("FLOCK_MCP_EXE") or str(Path(sys.executable).parent / "flock-mcp")
     params = StdioServerParameters(command=exe, args=["--base", base, "--scope", "git/duckdb/duckdb-httpfs"],
                                    env={**os.environ, "FLOCK_MCP_DRY_RUN": "1", "FLOCK_MCP_LOG_DIR": logdir})
     async with Client(params) as c:

@@ -15,7 +15,7 @@ from .. import ids as idmod
 
 SEC_RE = re.compile(r"^(#{2,6})\s+(.*?)\s*(?:\{#([0-9a-z]{5})\})?\s*$")
 REQUIRED = ("id", "topic", "kind", "owner", "last_verified")
-PROFILES_DIR = Path(__file__).resolve().parents[3] / "profiles"
+PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"  # shipped inside the package
 
 def load_base_config(base: Path) -> dict:
     return tomllib.loads((base / "config.toml").read_text())
