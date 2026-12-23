@@ -3,6 +3,7 @@
     km index build <base> --out <file.duckdb> [--no-strict]   build the search index (what the server does on the fly)
     km gaps [--base NAME] | km gaps file N.. --base-path P | km gaps drop N..   the queued misses, as scripts/gaps.py
     km sweep <base> [--digest]                                 print the miss clusters; the weekly digest reads this
+    km search [--base PATH|owner/repo] [--limit N] <question>  the same search the server runs, from the shell
 
 Before this, the console script was a stub that printed its arguments and exited 0, so the
 index workflow went green while building nothing.
@@ -67,6 +68,33 @@ def _sweep(argv):
     return _gaps([x for x in argv if x != "--digest" and not Path(x).is_dir()])
 
 
+def _search(argv):
+    a = list(argv)
+    bases_arg, limit = [], 5
+    while "--base" in a:
+        i = a.index("--base"); bases_arg.append(a[i + 1]); del a[i:i + 2]
+    if "--limit" in a:
+        i = a.index("--limit"); limit = int(a[i + 1]); del a[i:i + 2]
+    if not a:
+        return _usage()
+    q = " ".join(a)
+    from flock_mcp.server.bases import load_bases
+    from flock_mcp.indexer import query as Q
+    bases = load_bases(bases_arg or None)
+    hits = []
+    for b in bases:
+        for h in Q.search(b.con, q, limit=limit):
+            h["base"] = b.name; h["cite"] = h["file_id"] if not h["position"] else h["sid"]; hits.append(h)
+    hits.sort(key=lambda h: -h["score"]); hits = hits[:limit]
+    thr = min(b.config.get("thresholds", {}).get("miss_score", 3.0) for b in bases)
+    cov = min(b.config.get("thresholds", {}).get("min_coverage", 0.5) for b in bases)
+    print(f"{'miss' if Q.is_miss(hits, thr, cov) else 'hit'}: {len(hits)} result(s) for {q!r}")
+    for h in hits:
+        print(f"[{h['cite']}] {h['score']:.1f}/{h['coverage']:.0%} {h['kind']} {h['last_verified']}  {h['title']}")
+        print(f"        {h['path']}" + (f"  §{h['heading']}" if h["position"] else ""))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
@@ -78,4 +106,6 @@ def main(argv=None):
         return _gaps(rest)
     if cmd == "sweep":
         return _sweep(rest)
+    if cmd == "search":
+        return _search(rest)
     return _usage()
