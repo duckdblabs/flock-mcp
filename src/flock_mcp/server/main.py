@@ -120,8 +120,12 @@ def build_server(base_args, default_scope=None) -> MCPServer:
                 opened_this_session.add(b.name); action, num = "opened", None
         except Exception as e:  # gh not logged in, repo missing, no network: never crash the session
             msg = getattr(e, "stderr", None) or str(e)
+            L.write_row(b.name, dict(alias=alias, session=session, client=_client(ctx), tool="log_miss", question=question,
+                                     prefix=area or None, hits=0, top_score=None, top_id=None, matched_issue="failed",
+                                     partial_answer=pa))
             return {"action": "failed", "repo": repo, "error": str(msg).strip()[:400],
-                    "note": "the question was logged locally; open the issue by hand if it matters"}
+                    "note": "the question and partial answer were logged locally (~/.local/state/flock-mcp/log); "
+                            "tell the user the issue was NOT filed, and why"}
         L.write_row(b.name, dict(alias=alias, session=session, client=_client(ctx), tool="log_miss", question=question,
                                  prefix=area or None, hits=0, top_score=None, top_id=None, matched_issue=num, partial_answer=pa))
         return {"action": action, "issue": res, "repo": repo}

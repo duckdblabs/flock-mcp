@@ -87,8 +87,22 @@ memory:
 - {today} {alias}: first ask
 """
 
+LABELS = {"undocumented": ("A question the knowledge base could not answer", "d93f0b"),
+          "needs-expert": ("Waiting for the area owner to write the topic", "fbca04")}
+_labels_ready: set = set()
+
+def ensure_labels(repo: str):
+    """`gh issue create --label` fails when a label does not exist in the repo; a fresh repo has none of
+    ours. `gh label create --force` creates or updates, so it is safe to run once per repo per process."""
+    if repo in _labels_ready or DRY:
+        return
+    for name, (desc, color) in LABELS.items():
+        _gh(["label", "create", name, "-R", repo, "--force", "--description", desc, "--color", color], mutate=True)
+    _labels_ready.add(repo)
+
 def create_issue(repo: str, title: str, body: str, owner: str | None) -> str:
-    args = ["issue", "create", "-R", repo, "--title", title, "--body", body, "--label", "undocumented,needs-expert"]
+    ensure_labels(repo)
+    args = ["issue", "create", "-R", repo, "--title", title, "--body", body, "--label", ",".join(LABELS)]
     if owner:
         args += ["--assignee", owner.lstrip("@")]
     return _gh(args, mutate=True).strip() or f"(dry-run) {repo} new issue: {title}"
