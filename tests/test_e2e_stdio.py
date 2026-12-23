@@ -19,9 +19,12 @@ async def main(base):
         names = [t.name for t in tools.tools]
         assert names == ["search_memories", "get_memory", "log_miss", "list_gaps"], names
         r = val(await c.call_tool("search_memories", {"query": "credential chain profile lookup", "limit": 3}))
-        assert r["hits"] and r["hits"][0]["cite"] == "fk4z1", r["hits"][:1]
+        # The base grows: a newer, deeper credential-chain topic may outrank the gotchas file, so pin the
+        # area and the presence of the known answer, not the exact top hit.
+        assert r["hits"] and r["hits"][0]["path"].startswith("git/duckdb/duckdb-aws/"), r["hits"][:1]
+        assert "fk4z1" in [h["cite"] for h in r["hits"]], [h["cite"] for h in r["hits"]]
         assert r["is_miss"] is False
-        g = val(await c.call_tool("get_memory", {"id_or_path": r["hits"][0]["cite"]}))
+        g = val(await c.call_tool("get_memory", {"id_or_path": "fk4z1"}))
         assert g["markdown"].startswith("---\nid: fk4z1"), g["markdown"][:40]
         m = val(await c.call_tool("search_memories", {"query": "zzzqqq nonexistent gibberish"}))
         assert m["is_miss"] is True and all(h["score"] < m["miss_threshold"] for h in m["hits"])
