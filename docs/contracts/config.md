@@ -16,10 +16,10 @@ A base is a git repo:
 
 ```toml
 [base]
-name       = "ducklabs-code-knowledge"
+name       = "ducklabs-code-knowledge-base"
 profile    = "engineering"             # file in flock-mcp/profiles/
 visibility = "private"                 # private | public
-repo       = "duckdblabs/ducklabs-code-knowledge"
+repo       = "duckdblabs/ducklabs-code-knowledge-base"
 index_url  = "release:latest/knowledge.duckdb"
 
 [scope]
@@ -55,7 +55,7 @@ The server's own config lists bases:
 ```toml
 # ~/.config/flock-mcp/config.toml  (full template: config.example.toml in flock-mcp)
 [[bases]]
-path = "~/src/ducklabs-code-knowledge"
+path = "~/src/ducklabs-code-knowledge-base"
 [[bases]]
 path = "~/src/duckdb-sql-knowledge"
 ```

@@ -26,12 +26,12 @@ async def main(base):
         m = val(await c.call_tool("search_memories", {"query": "zzzqqq nonexistent gibberish"}))
         assert m["is_miss"] is True and all(h["score"] < m["miss_threshold"] for h in m["hits"])
         lm = val(await c.call_tool("log_miss", {"question": "zzzqqq nonexistent gibberish", "area": "git/duckdb/duckdb"}))
-        assert lm["action"] == "queued" and lm["base"] == "ducklabs-code-knowledge", lm   # local path => queue mode
+        assert lm["action"] == "queued" and lm["base"] == "ducklabs-code-knowledge-base", lm   # local path => queue mode
         res = await c.read_resource("knowledge://boot/git|duckdb|duckdb-httpfs")
         text = res.contents[0].text
         assert "[teb0h]" in text, text[:100]
         bases = json.loads((await c.read_resource("knowledge://bases")).contents[0].text)
-        assert bases[0]["name"] == "ducklabs-code-knowledge"
+        assert bases[0]["name"] == "ducklabs-code-knowledge-base"
         print("client saw clientInfo via server? rows:")
     rows = [json.loads(l) for p in Path(logdir).rglob("*.ndjson") for l in p.read_text().splitlines()]
     assert len(rows) == 4, rows

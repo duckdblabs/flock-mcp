@@ -9,7 +9,7 @@ GENERIC_KEEP = {
     "upstream-issue-state", "user-agent-coverage",
 }
 
-EXCLUDE_OWNERS = {"carlopi", "local", "lance-format", "vortex-data"}   # personal / third-party, per ducklabs-code-knowledge
+EXCLUDE_OWNERS = {"carlopi", "local", "lance-format", "vortex-data"}   # personal / third-party, per ducklabs-code-knowledge-base
 
 def area_of(rel: Path):
     parts = rel.parts

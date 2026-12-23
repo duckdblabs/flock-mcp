@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from flock_mcp import replay as R
 a = sys.argv[1:]
 opt = lambda n, d=None: a[a.index(n) + 1] if n in a else d
-idx = opt("--index", os.path.expanduser("~/.cache/flock-mcp/index/ducklabs-code-knowledge.duckdb"))
+idx = opt("--index", os.path.expanduser("~/.cache/flock-mcp/index/ducklabs-code-knowledge-base.duckdb"))
 qs = R.extract(opt("--cwd"))
 if "--limit" in a: qs = qs[-int(opt("--limit")):]
 items = R.replay(qs, idx)

@@ -21,7 +21,7 @@ Body, machine-readable lines first:
 ```
 asked: 3
 asked-public: 0
-base: ducklabs-code-knowledge
+base: ducklabs-code-knowledge-base
 area: git/duckdb/duckdb-httpfs
 owner: @alice
 first-seen: 2026-11-20

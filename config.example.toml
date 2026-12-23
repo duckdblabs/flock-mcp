@@ -8,7 +8,7 @@ alias = ""                     # empty: resolve once from `gh api user`
 
 [[bases]]
 # local checkout; its config.toml says profile, visibility, repo (where issues and PRs go), thresholds
-path = "~/ddd/knowledge-mcp/ducklabs-code-knowledge"
+path = "~/ddd/knowledge-mcp/ducklabs-code-knowledge-base"
 
 [[bases]]
 # GitHub repo, cloned shallow into cache_dir with `gh repo clone` (your login), refreshed hourly,

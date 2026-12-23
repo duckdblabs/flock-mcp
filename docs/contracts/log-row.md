@@ -6,7 +6,7 @@ signal is the `undocumented` issue, not the log.
 
 ```json
 {"ts":"2026-11-27T14:03:11Z","alias":"carlopi","session":"a1b2","client":"claude-code/2.1",
- "tool":"search_memories","base":"ducklabs-code-knowledge","question":"httpfs 403 range refresh",
+ "tool":"search_memories","base":"ducklabs-code-knowledge-base","question":"httpfs 403 range refresh",
  "repo":"duckdb/duckdb-httpfs","hits":3,"top_score":0.81,"top_id":"k7qxm",
  "matched_issue":null,"partial_answer":null}
 ```

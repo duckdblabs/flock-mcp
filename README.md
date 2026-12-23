@@ -62,7 +62,7 @@ two bases with different profiles, zero lines of server or sweep code differ.
 
 ## Instances
 
-- `duckdblabs/ducklabs-code-knowledge` — private, how to build and extend DuckDB. Profile `engineering`.
+- `duckdblabs/ducklabs-code-knowledge-base` — private, how to build and extend DuckDB. Profile `engineering`.
 - `duckdblabs/duckdb-sql-knowledge` — public, how to use DuckDB SQL. Profile `sql`.
 
 ## Rules the tool enforces
