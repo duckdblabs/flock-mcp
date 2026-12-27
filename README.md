@@ -9,7 +9,7 @@ Status: skeleton. Contracts first, code second. See `docs/contracts/`.
 
 **This repo is public and contains no knowledge.** It is the mechanism only. The bases it
 serves are separate repos, private or public, listed in a config file outside this repo:
-`~/.config/flock-mcp/config.toml` (template: `config.example.toml`). Instance-specific
+`~/.config/flock-mcp/config.toml` (template: `config.example.toml`; `flock-mcp discover <org>` writes it). Instance-specific
 settings, owners, thresholds, and the log destination live in each base's own `config.toml`.
 
 ## Shape
@@ -40,12 +40,33 @@ two bases with different profiles, zero lines of server or sweep code differ.
 
 ## Tools
 
+One server, many **collections**; the agent names the collection in every call and every
+reference is `<collection>/<id>` (contract: `docs/contracts/tools.md`).
+
 | tool | does |
 |---|---|
-| `search_memories(q, base?, prefix?)` | hybrid FTS + vector search, returns sections with base, path, owner, last_verified, score; logs a row |
-| `get_memory(base, path)` | full file |
-| `log_miss(q, where_looked, partial_answer, area?, base?)` | local checkout: queue for `flock-mcp gaps` review; remote base: dedupe against open `undocumented` issues, then bump or open |
-| `list_gaps(base?)` | open `undocumented` issues sorted by asked count |
+| `search(collection, query, kind?, limit=8, offset=0)` | BM25 over one collection's sections; each hit carries a `ref`, plus `is_miss`, `index` (commit), `total`, `next_offset` (paging is best effort) |
+| `report(target, question, where_looked?, partial_answer?)` | a gap or a stale memory; `target` is `<collection>` or `<collection>/<id>` (the id's scope becomes the issue's area and owner). Local checkout: queued for `flock-mcp gaps`; remote: dedupe against open `undocumented` issues, bump or open, spool if the tracker is unreachable |
+| `explore(target)` | `<collection>`: front door (description, state, curated pointers from `knowledge/_overview.md`, id `00000`); `<collection>/<id>`: a memory with its sections and links as refs, or one section |
+| `explore_collections()` | alias, source, descriptions, direction, index commit, pending reports |
+| `sync(collection?)` | pull and rebuild now, returning the refs added or changed; push pending reports |
+| `add(collection, source, description?)` | bind one more collection for this session |
+
+`search_memories`, `get_memory`, `log_miss`, `list_gaps` remain one release as deprecated shims.
+The question log is itself a collection, alias `log`: `search("log", …)` finds what was asked before.
+
+## Command line
+
+```
+flock-mcp --collection kb=duckdblabs/ducklabs-code-knowledge-base     # the MCP server (serve is implied)
+flock-mcp init <path> [--name N --repo O/R --description D]           # scaffold a collection
+flock-mcp index build <path> --out index/memories.duckdb              # what serve does on the fly; CI runs it
+flock-mcp search --collection kb=<path|owner/repo> "<question>"       # the server's search from the shell
+flock-mcp gaps [file N.. --path P | drop N..]                          # queued reports of a local checkout
+flock-mcp discover <org> [--write]                                     # readable collection-shaped repos, as config entries
+```
+
+`km` is the deprecated name of the same binary.
 
 ## Seeing whether it helps
 
@@ -58,7 +79,7 @@ two bases with different profiles, zero lines of server or sweep code differ.
   index; `--judge` asks headless Claude whether the hits would have answered. Reports answer rate, the
   miss rule's confusion matrix, attractor ids, unanswered questions. First run (2026-11-27, 92 real
   questions): answer rate 0.33, miss rule 74% agreement at floor 3.0.
-- `km eval` (planned) — Recall@3, MRR, AUC over a gold set grown from closed issues.
+- `flock-mcp eval` (planned) — Recall@3, MRR, AUC over a gold set grown from closed issues.
 
 ## Instances
 

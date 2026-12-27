@@ -1,21 +1,27 @@
-# flock-mcp server config. Copy to ~/.config/flock-mcp/config.toml (or set FLOCK_MCP_CONFIG).
-# The tool is public and holds no knowledge. Every base it serves lives elsewhere and is
-# listed here. Paths and git URLs both work; URLs are cloned into cache_dir and refreshed.
+# flock-mcp server config. Copy to ~/.config/flock-mcp/config.toml (or set FLOCK_MCP_CONFIG), or let
+# `flock-mcp discover <org> --write` fill it from the repos your gh login can read.
+# The tool is public and holds no knowledge. Every collection it serves lives elsewhere and is listed
+# here, bound to an alias the agent uses in every call. Paths and git URLs both work; URLs are cloned
+# into cache_dir and refreshed. A collection that cannot be cloned is a startup failure.
 
 cache_dir = "~/.cache/flock-mcp"
 refresh_minutes = 60
 alias = ""                     # empty: resolve once from `gh api user`
 
-[[bases]]
-# local checkout; its config.toml says profile, visibility, repo (where issues and PRs go), thresholds
-path = "~/ddd/knowledge-mcp/ducklabs-code-knowledge-base"
-
-[[bases]]
+[[collections]]
+alias = "kb"
 # GitHub repo, cloned shallow into cache_dir with `gh repo clone` (your login), refreshed hourly,
 # indexed on the fly when its commit changes. `url = "..."` also works for non-GitHub remotes.
-repo = "duckdblabs/duckdb-sql-knowledge"
+repo = "duckdblabs/ducklabs-code-knowledge-base"
+description = "how to build, test and extend DuckDB and its extensions"   # local_description; the repo's own is in its config.toml
+
+[[collections]]
+alias = "kb-dev"
+# local checkout: reports are queued locally instead of filed (`flock-mcp gaps`)
+path = "~/ddd/knowledge-mcp/ducklabs-code-knowledge"
 enabled = false
 
 [log]
-# rows stay on this machine. `flock-mcp stats` reads them; `flock-mcp log --off` disables.
+# rows stay on this machine. `flock-mcp gaps` and `search("log", ...)` read them.
+# push = "..."   # not implemented yet: where the log collection would sync to
 local_dir = "~/.local/state/flock-mcp/log"

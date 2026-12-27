@@ -1,18 +1,18 @@
 # Contract: `undocumented` issue
 
-Lives in the base repo's issue tracker. Opened by `log_miss` or by the sweep. Closed only by
+Lives in the base repo's issue tracker. Opened by `report` (v1: `log_miss`) or by the sweep. Closed only by
 a PR with `Closes #N` (same repo) or a PR URL recorded in the `closed-by:` line (another repo,
 e.g. duckdb-web).
 
 ## When a miss becomes an issue
-A search below `miss_score` is a log row, nothing else. `log_miss` is the explicit call, once per topic
+A search below `miss_score` is a log row, nothing else. `report` is the explicit call, once per topic
 per session. What it does depends on the base's **gaps mode**:
 - `live` (default when the base was loaded as `owner/repo` or a URL): dedupe against open issues, then
   bump or open, one new issue per base per session.
 - `queue` (default when the base is a local checkout): the row is kept locally; `flock-mcp gaps` lists the
   queue clustered by similarity, `flock-mcp gaps file N` files chosen clusters (deduped), `drop N` discards.
 `[gaps] mode = "live" | "queue"` in the base's `config.toml` overrides the default. The weekly local tick
-treats repeated misses (≥ `cluster_asks`) like queued `log_miss` rows.
+treats repeated misses (≥ `cluster_asks`) like queued `report` rows.
 
 Labels: `undocumented` always. `needs-expert` until a PR exists, then `drafted`.
 
@@ -44,7 +44,7 @@ code: src/httpfs.cpp HTTPFileHandle::Read, no comment on retry
 ```
 
 Rules
-- `asked` is incremented by `log_miss` on dedupe match and by the local weekly tick for clusters that match.
+- `asked` is incremented by `report` on dedupe match and by the local weekly tick for clusters that match.
 - `asked-public` is set by the public-demand capture plugin (duplicates, upvotes) for public bases.
 - Assignee is `owner` from the nearest memory's frontmatter, else the owner map, else unassigned.
 - Dedupe: embedding similarity against open `undocumented` issues in the base, threshold from config.

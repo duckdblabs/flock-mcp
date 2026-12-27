@@ -1,13 +1,13 @@
 [project]
 name = "flock-mcp"
-version = "0.0.1"
+version = "0.1.0"
 description = "Markdown memories → DuckDB index → MCP tools; misses → owned GitHub issues."
 requires-python = ">=3.11"
 dependencies = ["mcp>=2.0", "duckdb>=1.2", "pyyaml"]
 
 [project.scripts]
-km = "flock_mcp.cli:main"
-flock-mcp = "flock_mcp.server.main:run"
+flock-mcp = "flock_mcp.cli:main"
+km = "flock_mcp.cli:main"          # deprecated name, one release
 
 [build-system]
 requires = ["hatchling"]

@@ -31,9 +31,11 @@ def connect(index_path: str, read_only=True):
         con.execute("INSTALL fts; LOAD fts")
     return con
 
-def search(con, q: str, prefix: str | None = None, kind: str | None = None, caller_scope: str | None = None, limit=10):
+def search(con, q: str, prefix: str | None = None, kind: str | None = None, caller_scope: str | None = None, limit=10,
+           offset=0):
     """BM25 over sections, joined with file metadata. prefix narrows; caller_scope boosts hits whose
-    scope shares a longer path prefix with the caller (docs/contracts/scope.md)."""
+    scope shares a longer path prefix with the caller (docs/contracts/scope.md). The order is total
+    (score, path, position) so pages are stable while the index is (docs/contracts/tools.md)."""
     sql = """
     WITH scored AS (
       SELECT s.sid, s.file_id, s.heading, s.body, s.position,
@@ -55,7 +57,7 @@ def search(con, q: str, prefix: str | None = None, kind: str | None = None, call
         sql += " AND (f.scope = ? OR f.scope LIKE ? || '/%')"; params += [prefix, prefix]
     if kind:
         sql += " AND f.kind = ?"; params.append(kind)
-    sql += " ORDER BY score DESC LIMIT ?"; params.append(limit)
+    sql += " ORDER BY score DESC, f.path, sc.position LIMIT ? OFFSET ?"; params += [limit, offset]
     cur = con.execute(sql, params)
     cols = [d[0] for d in cur.description]
     terms = content_terms(q)
@@ -66,6 +68,32 @@ def search(con, q: str, prefix: str | None = None, kind: str | None = None, call
         h["snippet"] = (h.pop("body") or "")[:400]
         out.append(h)
     return out
+
+def count(con, q: str, kind: str | None = None) -> int:
+    """Rows search() would return without LIMIT: sections with any matching term."""
+    sql = """SELECT count(*) FROM sections s JOIN files f ON f.id = s.file_id
+             WHERE fts_main_sections.match_bm25(s.sid, ?) IS NOT NULL AND f.kind <> 'overview'"""
+    params = [q]
+    if kind:
+        sql += " AND f.kind = ?"; params.append(kind)
+    return con.execute(sql, params).fetchone()[0]
+
+def search_page(con, q: str, kind: str | None = None, limit=8, offset=0) -> dict:
+    """v2 search: one collection, no prefix/scope, best-effort paging (docs/contracts/tools.md)."""
+    hits = search(con, q, kind=kind, limit=limit, offset=offset)
+    total = count(con, q, kind)
+    nxt = offset + limit if offset + limit < total else None
+    return {"hits": hits, "total": total, "offset": offset, "limit": limit, "next_offset": nxt}
+
+def file_sections(con, file_id: str) -> list[dict]:
+    rows = con.execute("SELECT sid, heading, position FROM sections WHERE file_id = ? AND position > 0 ORDER BY position",
+                       [file_id]).fetchall()
+    return [dict(zip(["sid", "heading", "position"], r)) for r in rows]
+
+def ids_for_paths(con, paths: list[str]) -> list[str]:
+    if not paths:
+        return []
+    return [r[0] for r in con.execute("SELECT id FROM files WHERE path IN (SELECT unnest(?::VARCHAR[])) ORDER BY path", [paths]).fetchall()]
 
 def is_miss(hits: list[dict], miss_score: float = 3.0, min_coverage: float = 0.5) -> bool:
     """A hit counts only if it scores above the floor AND covers most of the question's content terms.

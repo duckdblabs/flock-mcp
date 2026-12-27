@@ -18,6 +18,7 @@ A base is a git repo:
 [base]
 name       = "ducklabs-code-knowledge-base"
 profile    = "engineering"             # file in flock-mcp/profiles/
+description = "how to build, test and extend DuckDB and its extensions"
 visibility = "private"                 # private | public
 repo       = "duckdblabs/ducklabs-code-knowledge-base"
 index_url  = "release:latest/knowledge.duckdb"
@@ -50,12 +51,19 @@ day = "monday"
 patterns = ["(?i)customer[- ]\\w+", "T\\d{9,}", "arn:aws:[^ ]+"]
 ```
 
-The server's own config lists bases:
+The server's own config binds collections to aliases (`tools.md`):
 
 ```toml
 # ~/.config/flock-mcp/config.toml  (full template: config.example.toml in flock-mcp)
-[[bases]]
-path = "~/src/ducklabs-code-knowledge-base"
-[[bases]]
-path = "~/src/duckdb-sql-knowledge"
+[[collections]]
+alias = "kb"
+repo  = "duckdblabs/ducklabs-code-knowledge-base"
+description = "how to build, test and extend DuckDB"      # local_description
+[[collections]]
+alias = "sql"
+path  = "~/src/duckdb-sql-knowledge"
 ```
+
+`[[bases]]` entries are still read (alias = the base's `name`). `[base].description` in the
+collection's own config is what it says about itself; `knowledge/_overview.md` with `id: 00000`
+is its front door (`flock-mcp init` writes both).

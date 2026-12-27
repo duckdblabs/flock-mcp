@@ -1,4 +1,4 @@
-"""Queued misses: log_miss rows kept locally (tool='log_miss'), reviewed and filed in batches.
+"""Queued reports: report/log_miss rows kept locally, reviewed and filed in batches (a queue-mode collection's pending push items).
 
   flock-mcp gaps [--base B]            cluster and list the unfiled queue
   flock-mcp gaps file N [N ...]        file cluster(s) as issues (dedupe against open ones)
@@ -25,7 +25,7 @@ def queue(base: str | None = None) -> list[dict]:
     con = L.connect(base)
     cols = ["ts", "base", "alias", "session", "question", "prefix", "partial_answer"]
     rows = [dict(zip(cols, r)) for r in con.execute(
-        f"SELECT {', '.join(cols)} FROM log WHERE tool = 'log_miss' ORDER BY ts").fetchall()]
+        f"SELECT {', '.join(cols)} FROM log WHERE tool IN ('report', 'log_miss') ORDER BY ts").fetchall()]
     h = _handled()
     rows = [dict(r, ts=str(r["ts"])) for r in rows]
     return [r for r in rows if _key(r) not in h]
