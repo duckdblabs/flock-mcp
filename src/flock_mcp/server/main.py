@@ -1,29 +1,53 @@
-"""flock-mcp: MCP server over one or more knowledge bases. stdio.
+"""flock-mcp serve: MCP server over one or more collections, stdio. Contract: docs/contracts/tools.md.
 
-  flock-mcp [--base PATH|owner/repo|URL ...] [--scope PREFIX]
+  flock-mcp serve [--collection ALIAS=SOURCE ...] [--scope PREFIX]
+  flock-mcp --collection kb=duckdblabs/ducklabs-code-knowledge-base      (serve is the default)
+
+Tools: search, report, explore, explore_collections, sync, add. The v1 names (search_memories,
+get_memory, log_miss, list_gaps) remain for one release as deprecated shims.
 """
-import argparse, sys, threading, time, uuid
-from pathlib import Path
+import argparse, re, sys, threading, time, uuid
 from mcp.server.mcpserver import MCPServer, Context
-from . import bases as B, tracker as T
-from .. import log as L
+from . import collections as C, tracker as T
+from .. import log as L, ids as idmod
 from ..indexer import query as Q
 
-def build_server(base_args, default_scope=None) -> MCPServer:
-    bases = B.load_bases(base_args)
-    by_name = {b.name: b for b in bases}
+ROOT = idmod.ROOT_ID
+LINK_RE = re.compile(r"\[\[([0-9a-z]{5})\]\]")
+MAX_LIMIT = 50
+
+def parse_target(target: str) -> tuple[str, str]:
+    """'alias' | 'alias/' | 'alias/id' -> (alias, id); bare alias means the root node 00000."""
+    target = (target or "").strip().strip("/")
+    if not target:
+        raise ValueError("target is required: <collection> or <collection>/<id>")
+    alias, _, rest = target.partition("/")
+    if "/" in rest:
+        raise ValueError(f"{target!r}: targets are <collection>/<id>; paths and prefixes are not addressable")
+    return alias, (rest or ROOT)
+
+def build_server(specs, default_scope=None) -> MCPServer:
+    cols, logc = C.load_collections(specs)
+    reg: dict[str, C.Collection] = {c.alias: c for c in cols}
     session = uuid.uuid4().hex[:8]
-    alias = T.whoami()
+    alias_user = T.whoami()
     opened_this_session: set = set()
-    server = MCPServer("knowledge", instructions=(
-        "Team knowledge base of curated, human-reviewed notes about the codebases in scope: internals, design "
-        "decisions, conventions, gotchas, build and test recipes, history of why things are the way they are. "
-        "Call search_memories FIRST for any question about how the code works, why it is designed that way, what "
-        "a concept means in this codebase, where something lives, how to build/test/debug it, or what broke before. "
-        "Examples: 'what are secure views', 'how does vector size work', 'why does CI run without RTTI', 'how do I "
-        "run the MinIO tests locally'. It is one cheap call; grep and reading code come after. Cite hits by id "
-        "like [k7qxm]. Trust is_miss: when true, answer from code, then call log_miss once with your partial "
-        "answer so the gap gets documented."))
+
+    def _instructions():
+        lines = ["Curated, human-reviewed team knowledge about the codebases in scope, served as collections. "
+                 "Call search FIRST for any question about how the code works, why it is designed that way, what a "
+                 "concept means here, where something lives, how to build/test/debug it, or what broke before. It is one "
+                 "cheap call; grep and reading code come after. Every hit carries a ref `<collection>/<id>`: pass it to "
+                 "explore for the full text, cite the bare id like [k7qxm] in prose. Trust is_miss: when true, answer from "
+                 "the code, then call report once on that collection with your partial answer so the gap gets documented. "
+                 "explore(<collection>) is a collection's front door; explore_collections() lists what is bound.",
+                 "Collections bound in this server:"]
+        for c in list(reg.values()) + [logc]:
+            d = c.local_description or c.description or ""
+            lines.append(f"- `{c.alias}` ({c.direction}): {d}")
+        return "\n".join(lines)
+
+    server = MCPServer("knowledge", instructions=_instructions())
 
     def _client(ctx):
         try:
@@ -33,143 +57,317 @@ def build_server(base_args, default_scope=None) -> MCPServer:
         except Exception:
             return "unknown"
 
-    def _pick(base):
-        if base is None:
-            return bases
-        if base not in by_name:
-            raise ValueError(f"unknown base {base!r}; have {sorted(by_name)}")
-        return [by_name[base]]
+    def _col(alias: str) -> C.Collection:
+        if alias not in reg:
+            raise ValueError(f"unknown collection {alias!r}; bound: {sorted(reg) + [logc.alias]}")
+        return reg[alias]
 
-    @server.tool(description="Search curated team knowledge about the codebase: internals, design decisions, "
-                             "concepts, conventions, gotchas, build/test recipes, history. Use before grep or reading "
-                             "code for any 'what is / how does / why / where / how do I' question. Returns ranked "
-                             "sections with ids to cite, coverage of your terms, owner, last_verified, and is_miss. "
-                             "prefix narrows (e.g. git/duckdb/duckdb-httpfs); scope boosts hits near your directory.")
+    def _safe(fn):
+        """Tool errors go back as {"error": ...}: the MCP layer hides exception text behind a generic message."""
+        import functools
+        @functools.wraps(fn)
+        def w(*a, **k):
+            try:
+                return fn(*a, **k)
+            except ValueError as e:
+                return {"error": str(e)}
+        return w
+
+    def _row(alias, ctx, **kw):
+        L.write_row(alias, dict(alias=alias_user, session=session, client=_client(ctx), **kw))
+
+    def _refs(alias, text):
+        return LINK_RE.sub(lambda m: f"[[{alias}/{m.group(1)}]]", text or "")
+
+    def _hit(c, h):
+        h["ref"] = f"{c.alias}/{h['file_id'] if not h['position'] else h['sid']}"
+        h["last_verified"] = str(h["last_verified"]) if h["last_verified"] else None
+        for k in ("file_id", "sid", "scope"):
+            h.pop(k, None)
+        return h
+
+    # ---- v2 tools ------------------------------------------------------------------------------
+
+    @server.tool(description="Search one collection of curated team knowledge (internals, design decisions, conventions, "
+                             "gotchas, build/test recipes, history). Use before grep or reading code for any 'what is / how "
+                             "does / why / where / how do I' question. Returns ranked sections, each with a ref "
+                             "<collection>/<id> for explore, plus is_miss, index (the collection's commit), total and "
+                             "next_offset for paging (best effort: a background sync may shift pages). `kind` narrows by "
+                             "memory kind. Searching `log` searches this machine's own question log.")
+    @_safe
+    def search(collection: str, query: str, kind: str | None = None, limit: int = 8, offset: int = 0,
+               ctx: Context = None) -> dict:
+        limit = max(1, min(int(limit), MAX_LIMIT)); offset = max(0, int(offset))
+        if collection == logc.alias:
+            page = L.search_rows(query, limit=limit, offset=offset)
+            for h in page["hits"]:
+                h["ref"] = f"{logc.alias}/{h.pop('rid')}"
+            return {**page, "collection": logc.alias, "is_miss": not page["hits"], "index": None}
+        c = _col(collection)
+        page = Q.search_page(c.con, query, kind=kind, limit=limit, offset=offset)
+        hits = [_hit(c, h) for h in page["hits"]]
+        thr = c.config.get("thresholds", {}).get("miss_score", 3.0)
+        mincov = c.config.get("thresholds", {}).get("min_coverage", 0.5)
+        miss = Q.is_miss(hits, thr, mincov) if offset == 0 else False
+        top = hits[0] if hits else None
+        _row(c.alias, ctx, tool="search", question=query, prefix=kind, hits=len(hits),
+             top_score=(top["score"] * top["coverage"]) if top else None, top_id=top["ref"].split("/")[1] if top else None)
+        return {"collection": c.alias, "hits": hits, "is_miss": miss, "miss_threshold": thr,
+                "miss_rule": f"hit = top score >= {thr} AND top hit covers >= {mincov:.0%} of your content terms; coverage is per hit, judge borderline cases yourself",
+                "index": c.sha(), "offset": offset, "limit": limit, "total": page["total"], "next_offset": page["next_offset"]}
+
+    def _report(c, question, where_looked, partial_answer, area, memory, owner, ctx) -> dict:
+        repo = c.repo
+        thr = c.config.get("thresholds", {}).get("dedupe_sim", 0.5)
+        pa = L.redact(partial_answer, c.config.get("redact", {}).get("patterns", []))
+        base_row = dict(tool="report", question=question, prefix=area or None, hits=0, top_score=None,
+                        top_id=memory, partial_answer=pa)
+        if c.gaps_mode == "queue" or not repo:
+            _row(c.alias, ctx, matched_issue=None, **base_row)
+            return {"action": "queued", "collection": c.alias, "pending": c.pending(),
+                    "note": "this collection is a local checkout: reports are queued locally. Review with `flock-mcp gaps`, file with `flock-mcp gaps file N`."}
+        try:
+            dup = T.find_duplicate(repo, question, thr)
+            if dup:
+                res = T.bump_issue(repo, dup, question, alias_user, where_looked)
+                action, num = "bumped", dup["number"]
+            elif c.alias in opened_this_session:
+                return {"action": "rate-limited", "collection": c.alias,
+                        "note": "one new issue per collection per session; comment on an existing one instead"}
+            else:
+                owner = owner or T.codeowner(c.path, area or "") or c.config.get("people", {}).get("lead")
+                body = T.issue_body(question, c.name, area, owner, where_looked, pa, alias_user, memory=memory)
+                res = T.create_issue(repo, f"undocumented: {question[:80]}", body, owner)
+                opened_this_session.add(c.alias); action, num = "opened", None
+        except Exception as e:   # gh not logged in, no network: spool it, never crash the session
+            msg = getattr(e, "stderr", None) or str(e)
+            C.spool_add(c.alias, dict(question=question, where_looked=where_looked, partial_answer=pa, area=area,
+                                      memory=memory, owner=owner, ts=time.time()))
+            _row(c.alias, ctx, matched_issue="failed", **base_row)
+            return {"action": "pending", "collection": c.alias, "repo": repo, "error": str(msg).strip()[:400],
+                    "pending": c.pending(),
+                    "note": "the tracker was unreachable; the report is spooled and retried by sync or the background flush. Tell the user the issue was NOT filed yet."}
+        _row(c.alias, ctx, matched_issue=num, **base_row)
+        return {"action": action, "collection": c.alias, "issue": res, "repo": repo}
+
+    @server.tool(description="Report what a collection could not answer, or a memory that is wrong or stale. target is "
+                             "<collection> (gap with no anchor) or <collection>/<id> (the nearest hit, the area's overview, "
+                             "or the memory being corrected; its scope becomes the issue's area and owner). Dedupes against "
+                             "open 'undocumented' issues, then bumps one or opens a new one assigned to the owner. Include "
+                             "where you looked and your best partial answer. Never include secrets.")
+    @_safe
+    def report(target: str, question: str, where_looked: str = "", partial_answer: str = "", ctx: Context = None) -> dict:
+        alias, i = parse_target(target)
+        if alias == logc.alias:
+            return {"error": "the log is not a knowledge collection; report against the collection the question was about"}
+        c = _col(alias)
+        area = memory = owner = None
+        if i != ROOT:
+            r = Q.resolve(c.con, i)
+            if r is None:
+                return {"error": f"{target!r} not found"}
+            area = r.get("scope") if r.get("scope") not in (None, ".") else None
+            owner = r.get("owner") or None
+            if r.get("file_kind") != "overview":
+                memory = i
+        return _report(c, question, where_looked, partial_answer, area, memory, owner, ctx)
+
+    def _node_file(c, r):
+        text = (c.path / "knowledge" / r["path"]).read_text()
+        secs = Q.file_sections(c.con, r["file_id"])
+        links = list(dict.fromkeys(LINK_RE.findall(text)))     # document order: the overview's order is the curation
+        return {"ref": f"{c.alias}/{r['file_id']}", "collection": c.alias, "kind": r.get("file_kind"), "title": r.get("title"),
+                "path": r["path"], "owner": r.get("owner"), "last_verified": str(r["last_verified"]) if r.get("last_verified") else None,
+                "sections": [{"ref": f"{c.alias}/{s['sid']}", "heading": s["heading"]} for s in secs],
+                "links": [f"{c.alias}/{l}" for l in links], "markdown": _refs(c.alias, text)}
+
+    @server.tool(description="Open a node by ref. <collection> or <collection>/00000: the collection's front door "
+                             "(description, state, a few curated entry refs). <collection>/<id>: a memory (full markdown, "
+                             "its sections and links as refs) or one section. Follow [[<collection>/<id>]] links in the text "
+                             "with further explore calls. No path or prefix addressing.")
+    @_safe
+    def explore(target: str, ctx: Context = None) -> dict:
+        alias, i = parse_target(target)
+        if alias == logc.alias:
+            if i == ROOT:
+                return {**logc.record(), "hint": "search('log', ...) finds past questions; explore('log/<id>') opens one row"}
+            r = L.row(i)
+            return {"ref": f"{logc.alias}/{i}", **r} if r else {"error": f"{target!r} not found"}
+        c = _col(alias)
+        r = Q.resolve(c.con, i)
+        if i == ROOT:
+            node = {**c.record(), "ref": f"{c.alias}/{ROOT}"}
+            if r:
+                f = _node_file(c, r)
+                node.update(title=f["title"], markdown=f["markdown"], pointers=f["links"])
+            else:
+                node.update(pointers=[], hint="no root overview (knowledge/_overview.md with id 00000) yet; use search")
+            return node
+        if r is None:
+            return {"error": f"{target!r} not found in {c.alias}"}
+        _row(c.alias, ctx, tool="explore", question=target, hits=1, top_score=None, top_id=i)
+        if r["resolves_as"] == "section":
+            return {"ref": f"{c.alias}/{i}", "collection": c.alias, "file": f"{c.alias}/{r['file_id']}", "title": r.get("title"),
+                    "heading": r.get("heading"), "position": r.get("position"), "markdown": _refs(c.alias, r.get("body"))}
+        return _node_file(c, r)
+
+    @server.tool(description="List the collections bound in this server: alias, source, descriptions, direction "
+                             "(pull/push/both), index commit, pending reports. explore(<alias>) opens one.")
+    def explore_collections(ctx: Context = None) -> list[dict]:
+        return [c.record() for c in reg.values()] + [logc.record()]
+
+    def _flush(c) -> dict:
+        items, kept, filed = C.spool_items(c.alias), [], 0
+        for it in items:
+            try:
+                dup = T.find_duplicate(c.repo, it["question"], c.config.get("thresholds", {}).get("dedupe_sim", 0.5))
+                if dup:
+                    T.bump_issue(c.repo, dup, it["question"], alias_user, it.get("where_looked"))
+                else:
+                    owner = it.get("owner") or T.codeowner(c.path, it.get("area") or "") or c.config.get("people", {}).get("lead")
+                    body = T.issue_body(it["question"], c.name, it.get("area"), owner, it.get("where_looked"),
+                                        it.get("partial_answer"), alias_user, memory=it.get("memory"))
+                    T.create_issue(c.repo, f"undocumented: {it['question'][:80]}", body, owner)
+                filed += 1
+            except Exception:
+                kept.append(it)
+        C.spool_replace(c.alias, kept)
+        return {"pushed": filed, "pending": c.pending()}
+
+    @server.tool(description="Sync now. pull/both collections: pull and rebuild the index if the commit moved, returning "
+                             "index before/after and the refs added or changed (what is new since you last looked). "
+                             "push/both: push pending reports to the tracker. No argument syncs every collection.")
+    @_safe
+    def sync(collection: str | None = None, ctx: Context = None) -> list[dict]:
+        targets = [_col(collection)] if collection and collection != logc.alias else list(reg.values())
+        out = []
+        for c in targets:
+            res = C.pull(c, force=True) if c.direction in ("pull", "both") else {"alias": c.alias}
+            if c.direction in ("push", "both") and c.gaps_mode == "live":
+                res.update(_flush(c))
+            else:
+                res["pending"] = c.pending()
+            out.append(res)
+        if collection == logc.alias or collection is None:
+            out.append({"alias": logc.alias, "pending": logc.pending(),
+                        "note": "log push is not implemented yet; rows stay on this machine" if logc.source else "no source: rows stay on this machine"})
+        return out
+
+    @server.tool(description="Bind another collection for this session under an alias. source is a path, owner/repo "
+                             "(cloned with your gh login) or a git URL. Fails if the alias is in use or the source cannot "
+                             "be cloned or is not a collection. Not persisted: put it in the launcher config to keep it.")
+    @_safe
+    def add(collection: str, source: str, description: str | None = None, ctx: Context = None) -> dict:
+        if collection in reg or collection == logc.alias:
+            return {"error": f"alias {collection!r} is already bound"}
+        entry = C.parse_spec(f"{collection}={source}")
+        if description:
+            entry["description"] = description
+        try:
+            c = C.load_one(entry)
+        except Exception as e:
+            return {"error": str(e)[:400]}
+        same = next((x for x in reg.values() if x.path == c.path), None)
+        if same:
+            c.con.close()
+            return {"error": f"{source!r} is already bound as {same.alias!r}", "alias": same.alias}
+        reg[c.alias] = c
+        return c.record()
+
+    # ---- v1 shims (deprecated, one release) -----------------------------------------------------
+
+    def _dep(name):
+        return f"DEPRECATED ({name}): use the v2 tools; see docs/contracts/tools.md"
+
+    @server.tool(description="DEPRECATED, use search(collection, query). Searches every bound collection.")
+    @_safe
     def search_memories(query: str, base: str | None = None, prefix: str | None = None, kind: str | None = None,
                         scope: str | None = None, limit: int = 8, ctx: Context = None) -> dict:
+        targets = [_col(base)] if base else list(reg.values())
         hits = []
-        for b in _pick(base):
-            for h in Q.search(b.con, query, prefix=prefix, kind=kind, caller_scope=scope or default_scope, limit=limit):
-                h["base"] = b.name
-                h["cite"] = h["file_id"] if not h["position"] else h["sid"]
+        for c in targets:
+            for h in Q.search(c.con, query, prefix=prefix, kind=kind, caller_scope=scope or default_scope, limit=limit):
+                h["base"] = c.alias; h["cite"] = h["file_id"] if not h["position"] else h["sid"]
+                h["ref"] = f"{c.alias}/{h['cite']}"
                 h["last_verified"] = str(h["last_verified"]) if h["last_verified"] else None
                 hits.append(h)
-        hits.sort(key=lambda h: -h["score"]); hits = hits[:limit]
+        hits.sort(key=lambda h: (-h["score"], h["base"], h["path"], h["position"])); hits = hits[:limit]
+        thr = min([c.config.get("thresholds", {}).get("miss_score", 3.0) for c in targets] or [3.0])
+        mincov = min([c.config.get("thresholds", {}).get("min_coverage", 0.5) for c in targets] or [0.5])
         top = hits[0] if hits else None
-        thr = min(b.config.get("thresholds", {}).get("miss_score", 3.0) for b in bases)
-        mincov = min(b.config.get("thresholds", {}).get("min_coverage", 0.5) for b in bases)
-        miss = Q.is_miss(hits, thr, mincov)
-        L.write_row(top["base"] if top else (base or bases[0].name), dict(
-            alias=alias, session=session, client=_client(ctx), tool="search_memories", question=query,
-            prefix=prefix, hits=len(hits), top_score=(top["score"] * top["coverage"]) if top else None,
-            top_id=top["cite"] if top else None))
-        return {"hits": hits, "miss_threshold": thr, "is_miss": miss,
-                "miss_rule": f"hit = top score >= {thr} AND top hit covers >= {mincov:.0%} of your content terms; coverage is per hit, judge borderline cases yourself",
-                "bases_searched": [b.name for b in _pick(base)]}
+        _row(top["base"] if top else (base or (targets[0].alias if targets else "none")), ctx, tool="search_memories", question=query,
+             prefix=prefix, hits=len(hits), top_score=(top["score"] * top["coverage"]) if top else None, top_id=top["cite"] if top else None)
+        return {"hits": hits, "miss_threshold": thr, "is_miss": Q.is_miss(hits, thr, mincov),
+                "bases_searched": [c.alias for c in targets], "deprecated": _dep("search_memories")}
 
-    @server.tool(description="Fetch a memory by id (file or section id) or by path. Returns full markdown and metadata.")
+    @server.tool(description="DEPRECATED, use explore(<collection>/<id>).")
+    @_safe
     def get_memory(id_or_path: str, base: str | None = None, ctx: Context = None) -> dict:
-        for b in _pick(base):
-            r = Q.resolve(b.con, id_or_path)
+        for c in ([_col(base)] if base else list(reg.values())):
+            r = Q.resolve(c.con, id_or_path)
             if r is None:
-                row = b.con.execute("SELECT id FROM files WHERE path = ?", [id_or_path.removeprefix("knowledge/")]).fetchone()
-                r = Q.resolve(b.con, row[0]) if row else None
+                row = c.con.execute("SELECT id FROM files WHERE path = ?", [id_or_path.removeprefix("knowledge/")]).fetchone()
+                r = Q.resolve(c.con, row[0]) if row else None
             if r:
-                text = (b.path / "knowledge" / r["path"]).read_text()
-                L.write_row(b.name, dict(alias=alias, session=session, client=_client(ctx), tool="get_memory",
-                                         question=id_or_path, hits=1, top_score=None, top_id=r["id"]))
-                return {"base": b.name, **{k: (str(v) if k == "last_verified" else v) for k, v in r.items()}, "markdown": text}
-        return {"error": f"{id_or_path!r} not found in {[b.name for b in _pick(base)]}"}
+                out = explore(f"{c.alias}/{r['id']}", ctx)
+                return {**out, "base": c.alias, "deprecated": _dep("get_memory")}
+        return {"error": f"{id_or_path!r} not found"}
 
-    @server.tool(description="Report a question the knowledge base could not answer. Dedupes against open "
-                             "'undocumented' issues, then bumps one or opens a new issue assigned to the area owner. "
-                             "Include where you looked and your best partial answer. Never include secrets.")
+    @server.tool(description="DEPRECATED, use report(<collection>[/<id>], question, ...).")
+    @_safe
     def log_miss(question: str, where_looked: str = "", partial_answer: str = "", area: str = "",
                  base: str | None = None, ctx: Context = None) -> dict:
         if base is None:
             best, best_s = None, -1.0
-            for b in bases:
-                hs = Q.search(b.con, question, limit=1)
+            for c in reg.values():
+                hs = Q.search(c.con, question, limit=1)
                 s = hs[0]["score"] if hs else 0.0
                 if s > best_s:
-                    best, best_s = b, s
+                    best, best_s = c, s
             if best is None or (best.visibility == "public" and best_s <= 0):
-                return {"error": "cannot pick a base for this miss; pass base= explicitly", "bases": sorted(by_name)}
-            b = best
+                return {"error": "cannot pick a collection for this miss; use report(<collection>, ...)", "collections": sorted(reg)}
+            c = best
         else:
-            b = by_name[base]
-        repo = b.config["base"]["repo"]
-        thr = b.config.get("thresholds", {}).get("dedupe_sim", 0.5)
-        pa = L.redact(partial_answer, b.config.get("redact", {}).get("patterns", []))
-        if b.gaps_mode == "queue":
-            L.write_row(b.name, dict(alias=alias, session=session, client=_client(ctx), tool="log_miss", question=question,
-                                     prefix=area or None, hits=0, top_score=None, top_id=None, matched_issue=None, partial_answer=pa))
-            return {"action": "queued", "base": b.name,
-                    "note": "this base is a local checkout: misses are queued locally. Review with `flock-mcp gaps`, file with `flock-mcp gaps file N`."}
-        try:
-            dup = T.find_duplicate(repo, question, thr)
-            if dup:
-                res = T.bump_issue(repo, dup, question, alias, where_looked)
-                action, num = "bumped", dup["number"]
-            elif b.name in opened_this_session:
-                return {"action": "rate-limited", "note": "one new issue per base per session; comment on an existing one or pass base="}
-            else:
-                owner = T.codeowner(b.path, area) or b.config.get("people", {}).get("lead")
-                body = T.issue_body(question, b.name, area, owner, where_looked, pa, alias)
-                res = T.create_issue(repo, f"undocumented: {question[:80]}", body, owner)
-                opened_this_session.add(b.name); action, num = "opened", None
-        except Exception as e:  # gh not logged in, repo missing, no network: never crash the session
-            msg = getattr(e, "stderr", None) or str(e)
-            L.write_row(b.name, dict(alias=alias, session=session, client=_client(ctx), tool="log_miss", question=question,
-                                     prefix=area or None, hits=0, top_score=None, top_id=None, matched_issue="failed",
-                                     partial_answer=pa))
-            return {"action": "failed", "repo": repo, "error": str(msg).strip()[:400],
-                    "note": "the question and partial answer were logged locally (~/.local/state/flock-mcp/log); "
-                            "tell the user the issue was NOT filed, and why"}
-        L.write_row(b.name, dict(alias=alias, session=session, client=_client(ctx), tool="log_miss", question=question,
-                                 prefix=area or None, hits=0, top_score=None, top_id=None, matched_issue=num, partial_answer=pa))
-        return {"action": action, "issue": res, "repo": repo}
+            c = _col(base)
+        out = _report(c, question, where_looked, partial_answer, area or None, None, None, ctx)
+        return {**out, "deprecated": _dep("log_miss")}
 
-    @server.tool(description="List open 'undocumented' issues (knowledge gaps) sorted by how often they were asked.")
+    @server.tool(description="DEPRECATED: open 'undocumented' issues sorted by how often they were asked.")
+    @_safe
     def list_gaps(base: str | None = None, limit: int = 20, ctx: Context = None) -> list[dict]:
         out = []
-        for b in _pick(base):
-            for i in T.open_gaps(b.config["base"]["repo"], limit):
-                out.append({"base": b.name, "number": i["number"], "title": i["title"], "asked": i["asked"],
+        for c in ([_col(base)] if base else list(reg.values())):
+            if not c.repo:
+                continue
+            for i in T.open_gaps(c.repo, limit):
+                out.append({"collection": c.alias, "number": i["number"], "title": i["title"], "asked": i["asked"],
                             "assignees": [a.get("login") for a in i.get("assignees", [])], "url": i.get("url")})
         return sorted(out, key=lambda i: -i["asked"])[:limit]
 
-    @server.resource("knowledge://boot/{scope}", description="Overviews along a scope path, shallowest first.")
-    def boot(scope: str) -> str:
-        parts = []
-        for b in bases:
-            for o in Q.boot(b.con, scope.replace("|", "/")):
-                parts.append(f"<!-- {b.name} {o['path']} [{o['id']}] -->\n# {o['title']}\n{o['body']}\n")
-        return "\n".join(parts) or f"(no overview for {scope})"
-
-    @server.resource("knowledge://bases", description="Loaded bases and index metadata.")
-    def list_bases() -> str:
-        import json
-        return json.dumps([{"name": b.name, "visibility": b.visibility, "profile": b.profile, "path": str(b.path),
-                            **Q.stats(b.con)} for b in bases], indent=1)
-
-    def _sync_loop():
+    # ---- background: pull and rebuild pull/both collections, flush push ones ----------------------
+    def _loop():
         while True:
             time.sleep(300)
-            for b in bases:
+            for c in list(reg.values()):
                 try:
-                    B.refresh(b)
+                    if c.direction in ("pull", "both"):
+                        C.pull(c)
+                    if c.direction in ("push", "both") and c.gaps_mode == "live" and C.spool_items(c.alias):
+                        _flush(c)
                 except Exception as e:
-                    print(f"sync {b.name}: {e}", file=sys.stderr)
-    threading.Thread(target=_sync_loop, daemon=True).start()
+                    print(f"background {c.alias}: {e}", file=sys.stderr)
+    threading.Thread(target=_loop, daemon=True).start()
     return server
 
 def run(argv=None):
-    ap = argparse.ArgumentParser(prog="flock-mcp", description=__doc__)
-    ap.add_argument("--base", action="append", help="path, owner/repo, or git URL; repeatable. Default: config file")
-    ap.add_argument("--scope", help="default caller scope for ranking, e.g. git/duckdb/duckdb-httpfs")
+    ap = argparse.ArgumentParser(prog="flock-mcp serve", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--collection", action="append", metavar="ALIAS=SOURCE",
+                    help="path, owner/repo or git URL, optionally prefixed with an alias; repeatable. Default: config file")
+    ap.add_argument("--base", action="append", help="deprecated spelling of --collection (alias = the base's name)")
+    ap.add_argument("--scope", help="default caller scope for the deprecated search_memories ranking")
     a = ap.parse_args(argv)
-    build_server(a.base, a.scope).run("stdio")
+    specs = (a.collection or []) + (a.base or [])
+    build_server(specs or None, a.scope).run("stdio")
 
 if __name__ == "__main__":
     run()

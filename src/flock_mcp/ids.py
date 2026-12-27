@@ -3,6 +3,8 @@ import re, secrets
 from pathlib import Path
 
 ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+ROOT_ID = "00000"          # reserved: the root node of a collection (knowledge/_overview.md); never minted
+ROOT_PATH = "_overview.md"  # the only file allowed to carry ROOT_ID, relative to knowledge/
 ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{5}$")
 FM_ID_RE = re.compile(r"^id:\s*([^\s#]+)", re.M)
 SEC_ID_RE = re.compile(r"^#{2,6}\s.*\{#([0-9a-z]{5})\}\s*$", re.M)
@@ -11,7 +13,7 @@ LINK_RE = re.compile(r"\[\[([0-9a-z]{5})\]\]")
 def mint(existing):
     while True:
         cand = "".join(secrets.choice(ALPHABET) for _ in range(5))
-        if cand not in existing:
+        if cand not in existing and cand != ROOT_ID:
             return cand
 
 def is_valid(s):
@@ -76,6 +78,8 @@ def check(base):
         i = m.group(1)
         if not is_valid(i):
             problems.append(f"{p}: invalid id {i!r}")
+        if i == ROOT_ID and p.relative_to(Path(base, "knowledge")).as_posix() != ROOT_PATH:
+            problems.append(f"{p}: id {ROOT_ID} is reserved for knowledge/{ROOT_PATH}")
         if i in seen:
             problems.append(f"{p}: duplicate id {i} (also {seen[i]})")
         seen[i] = p

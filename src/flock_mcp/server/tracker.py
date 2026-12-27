@@ -63,7 +63,7 @@ def codeowner(base_path: Path, area: str) -> str | None:
             best, best_len = owners[0], len(pat)
     return best
 
-def issue_body(question, base, area, owner, looked, partial, alias, asked=1):
+def issue_body(question, base, area, owner, looked, partial, alias, asked=1, memory=None):
     today = dt.date.today().isoformat()
     return f"""asked: {asked}
 asked-public: 0
@@ -72,7 +72,7 @@ area: {area or ''}
 owner: {owner or ''}
 first-seen: {today}
 closed-by:
-memory:
+memory: {memory or ''}
 
 ## Question
 {question}

@@ -1,12 +1,14 @@
-"""km — the base-side CLI the workflows call.
+"""flock-mcp — one binary: the MCP server and the collection-side commands.
 
-    km index build <base> --out <file.duckdb> [--no-strict]   build the search index (what the server does on the fly)
-    km gaps [--base NAME] | km gaps file N.. --base-path P | km gaps drop N..   the queued misses, as scripts/gaps.py
-    km sweep <base> [--digest]                                 print the miss clusters; the weekly digest reads this
-    km search [--base PATH|owner/repo] [--limit N] <question>  the same search the server runs, from the shell
+    flock-mcp [serve] [--collection ALIAS=SOURCE ...]       the MCP server over stdio (default when the first arg is a flag)
+    flock-mcp index build <collection-path> [--out F] [--no-strict]   build the search index (what serve does on the fly)
+    flock-mcp search [--collection SPEC] [--limit N] [--offset N] <question>   the server's search, from the shell
+    flock-mcp gaps [--collection ALIAS] | gaps file N.. --path P | gaps drop N..   the queued reports
+    flock-mcp sweep <collection-path> [--digest]              print the report clusters; the weekly digest reads this
+    flock-mcp discover <org> [--write]                        collections the current gh login can read, as config entries
+    flock-mcp init <path> [--name N] [--profile P] [--repo O/R] [--description D] [--lead @x] [--public]   scaffold a collection
 
-Before this, the console script was a stub that printed its arguments and exited 0, so the
-index workflow went green while building nothing.
+`km` is the deprecated name of the same binary, kept one release for the index workflow.
 """
 import sys
 from pathlib import Path
@@ -40,7 +42,7 @@ def _index(argv):
 def _gaps(argv):
     from flock_mcp import gaps as G
     opt = lambda n, d=None: argv[argv.index(n) + 1] if n in argv else d
-    cs = G.clusters(G.queue(opt("--base")))
+    cs = G.clusters(G.queue(opt("--collection") or opt("--base")))
     if not argv or argv[0] not in ("file", "drop"):
         if not cs:
             print("queue empty"); return 0
@@ -56,7 +58,7 @@ def _gaps(argv):
         return 0
     from flock_mcp.indexer.build import load_base_config
     from flock_mcp.server import tracker as T
-    bp = Path(opt("--base-path", ".")).resolve(); cfg = load_base_config(bp); alias = T.whoami()
+    bp = Path(opt("--path") or opt("--base-path") or ".").resolve(); cfg = load_base_config(bp); alias = T.whoami()
     for c in chosen:
         print(c["n"], "->", G.file_cluster(c, bp, cfg, alias))
     return 0
@@ -70,36 +72,80 @@ def _sweep(argv):
 
 def _search(argv):
     a = list(argv)
-    bases_arg, limit = [], 5
-    while "--base" in a:
-        i = a.index("--base"); bases_arg.append(a[i + 1]); del a[i:i + 2]
+    specs, limit, offset = [], 5, 0
+    for flag in ("--collection", "--base"):
+        while flag in a:
+            i = a.index(flag); specs.append(a[i + 1]); del a[i:i + 2]
     if "--limit" in a:
         i = a.index("--limit"); limit = int(a[i + 1]); del a[i:i + 2]
+    if "--offset" in a:
+        i = a.index("--offset"); offset = int(a[i + 1]); del a[i:i + 2]
     if not a:
         return _usage()
     q = " ".join(a)
-    from flock_mcp.server.bases import load_bases
+    from flock_mcp.server.collections import load_collections
     from flock_mcp.indexer import query as Q
-    bases = load_bases(bases_arg or None)
-    hits = []
-    for b in bases:
-        for h in Q.search(b.con, q, limit=limit):
-            h["base"] = b.name; h["cite"] = h["file_id"] if not h["position"] else h["sid"]; hits.append(h)
-    hits.sort(key=lambda h: -h["score"]); hits = hits[:limit]
-    thr = min(b.config.get("thresholds", {}).get("miss_score", 3.0) for b in bases)
-    cov = min(b.config.get("thresholds", {}).get("min_coverage", 0.5) for b in bases)
-    print(f"{'miss' if Q.is_miss(hits, thr, cov) else 'hit'}: {len(hits)} result(s) for {q!r}")
-    for h in hits:
-        print(f"[{h['cite']}] {h['score']:.1f}/{h['coverage']:.0%} {h['kind']} {h['last_verified']}  {h['title']}")
-        print(f"        {h['path']}" + (f"  §{h['heading']}" if h["position"] else ""))
+    cols, _ = load_collections(specs or None)
+    for c in cols:
+        page = Q.search_page(c.con, q, limit=limit, offset=offset)
+        thr = c.config.get("thresholds", {}).get("miss_score", 3.0)
+        cov = c.config.get("thresholds", {}).get("min_coverage", 0.5)
+        verdict = "miss" if (offset == 0 and Q.is_miss(page["hits"], thr, cov)) else "hit"
+        print(f"{c.alias}: {verdict}, {page['total']} match(es) for {q!r}, showing {offset}..{offset + len(page['hits'])}")
+        for h in page["hits"]:
+            ref = f"{c.alias}/{h['file_id'] if not h['position'] else h['sid']}"
+            print(f"[{ref}] {h['score']:.1f}/{h['coverage']:.0%} {h['kind']} {h['last_verified']}  {h['title']}")
+            print(f"        {h['path']}" + (f"  §{h['heading']}" if h["position"] else ""))
+    return 0
+
+
+def _discover(argv):
+    a = [x for x in argv if x != "--write"]
+    if not a:
+        return _usage()
+    from flock_mcp.server import collections as C
+    found = C.discover(a[0])
+    if not found:
+        print(f"no collection-shaped repo readable in {a[0]}", file=sys.stderr); return 1
+    text = C.to_toml(found)
+    if "--write" in argv:
+        C.DEFAULT_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        existing = C.DEFAULT_CONFIG.read_text() if C.DEFAULT_CONFIG.exists() else ""
+        new = [e for e in found if f'repo = "{e["repo"]}"' not in existing]
+        if not new:
+            print(f"{C.DEFAULT_CONFIG}: nothing to add"); return 0
+        with C.DEFAULT_CONFIG.open("a") as f:
+            f.write(("\n" if existing and not existing.endswith("\n") else "") + C.to_toml(new))
+        print(f"{C.DEFAULT_CONFIG}: added {len(new)} collection(s): " + ", ".join(e["alias"] for e in new))
+        return 0
+    print(text, end="")
+    return 0
+
+
+def _init(argv):
+    a = list(argv)
+    opt = {}
+    for k in ("--name", "--profile", "--repo", "--description", "--lead"):
+        if k in a:
+            i = a.index(k); opt[k[2:]] = a[i + 1]; del a[i:i + 2]
+    public = "--public" in a
+    a = [x for x in a if x != "--public"]
+    from flock_mcp.init_collection import init
+    written = init(Path(a[0] if a else "."), visibility="public" if public else "private", **opt)
+    print("\n".join(f"wrote {w}" for w in written) if written else "nothing to write: every file exists")
+    print("next: edit config.toml (repo, description), CODEOWNERS; add memories under knowledge/; commit")
     return 0
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if not argv:
-        return _usage()
+    if not argv or argv[0].startswith("-"):
+        from flock_mcp.server.main import run
+        return run(argv)
     cmd, rest = argv[0], argv[1:]
+    if cmd == "serve":
+        from flock_mcp.server.main import run
+        return run(rest)
     if cmd == "index":
         return _index(rest)
     if cmd == "gaps":
@@ -108,4 +154,8 @@ def main(argv=None):
         return _sweep(rest)
     if cmd == "search":
         return _search(rest)
+    if cmd == "discover":
+        return _discover(rest)
+    if cmd in ("init", "init-collection"):
+        return _init(rest)
     return _usage()

@@ -44,6 +44,8 @@ def parse_memory(path: Path, root: Path, kinds, problems):
         problems.append(f"{rel}: kind {fm.get('kind')!r} not in profile kinds {sorted(kinds)}")
     if fm.get("topic") != path.stem:
         problems.append(f"{rel}: topic {fm.get('topic')!r} != filename stem")
+    if isinstance(fm.get("id"), int):          # YAML reads an unquoted 00000 as the integer 0
+        fm["id"] = f"{fm['id']:05d}"
     if not idmod.is_valid(str(fm.get("id", ""))):
         problems.append(f"{rel}: invalid id {fm.get('id')!r}")
     # title + sections
@@ -75,9 +77,22 @@ def parse_memory(path: Path, root: Path, kinds, problems):
         "links": sorted(set(idmod.LINK_RE.findall(text))),
     }
 
+def _tree_hash(base: Path) -> str:
+    import hashlib
+    h = hashlib.sha1()
+    for p in sorted((base / "knowledge").rglob("*.md")):
+        st = p.stat(); h.update(f"{p.relative_to(base)}:{st.st_mtime_ns}:{st.st_size}\n".encode())
+    return h.hexdigest()[:7]
+
 def git_sha(base: Path) -> str:
+    """The index staleness key. HEAD's short sha; with `+<hash>` of the knowledge tree when the working
+    tree is dirty, and `wt-<hash>` when there is no commit yet, so local edits and fresh scaffolds re-index."""
     r = subprocess.run(["git", "-C", str(base), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
-    return r.stdout.strip() or "unknown"
+    head = r.stdout.strip()
+    if not head:
+        return "wt-" + _tree_hash(base)
+    dirty = subprocess.run(["git", "-C", str(base), "status", "--porcelain", "--", "knowledge"], capture_output=True, text=True).stdout.strip()
+    return head + ("+" + _tree_hash(base) if dirty else "")
 
 def build(base: Path, out: Path, strict=True):
     base = Path(base).resolve()
@@ -137,7 +152,10 @@ def build(base: Path, out: Path, strict=True):
         slug VARCHAR, heading VARCHAR, body VARCHAR, position INTEGER, embedding FLOAT[])""")
     con.execute("CREATE TABLE links(from_id VARCHAR, to_id VARCHAR, resolved BOOLEAN)")
     con.execute("CREATE TABLE ids(id VARCHAR PRIMARY KEY, kind VARCHAR, file_id VARCHAR)")
-    con.executemany("INSERT INTO files VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
+    def many(sql, rows):   # executemany refuses an empty list; a fresh collection has no links yet
+        if rows:
+            con.executemany(sql, rows)
+    many("INSERT INTO files VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
         (m["id"], m["path"], m["scope"], m["topic"], m["kind"], m["owner"], m["last_verified"],
          m["sources"], m["aliases"], m["title"], m["n_lines"]) for m in mems])
     rows = []
@@ -148,10 +166,9 @@ def build(base: Path, out: Path, strict=True):
             sid = s["section_id"] or f"{m['id']}#{s['slug']}"
             rows.append((sid, m["id"], s["section_id"], s["slug"], s["heading"],
                          "\n".join(s["lines"]).strip(), i, None))
-    con.executemany("INSERT INTO sections VALUES (?,?,?,?,?,?,?,?)", rows)
-    con.executemany("INSERT INTO links VALUES (?,?,?)",
-                    [(m["id"], l, l in ns) for m in mems for l in m["links"]])
-    con.executemany("INSERT INTO ids VALUES (?,?,?)", [(i, k, f) for i, (k, f) in ns.items()])
+    many("INSERT INTO sections VALUES (?,?,?,?,?,?,?,?)", rows)
+    many("INSERT INTO links VALUES (?,?,?)", [(m["id"], l, l in ns) for m in mems for l in m["links"]])
+    many("INSERT INTO ids VALUES (?,?,?)", [(i, k, f) for i, (k, f) in ns.items()])
     try:
         con.execute("LOAD fts")
     except duckdb.Error:
