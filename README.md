@@ -58,10 +58,10 @@ The question log is itself a collection, alias `log`: `search("log", …)` finds
 ## Command line
 
 ```
-flock-mcp --collection kb=duckdblabs/ducklabs-code-knowledge-base     # the MCP server (serve is implied)
+flock-mcp --collection example=duckdblabs/example-knowledge         # the MCP server (serve is implied)
 flock-mcp init <path> [--name N --repo O/R --description D]           # scaffold a collection
 flock-mcp index build <path> --out index/memories.duckdb              # what serve does on the fly; CI runs it
-flock-mcp search --collection kb=<path|owner/repo> "<question>"       # the server's search from the shell
+flock-mcp search --collection example=<path|owner/repo> "<question>"       # the server's search from the shell
 flock-mcp gaps [file N.. --path P | drop N..]                          # queued reports of a local checkout
 flock-mcp discover <org> [--write]                                     # readable collection-shaped repos, as config entries
 ```
