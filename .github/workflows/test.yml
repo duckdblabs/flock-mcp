@@ -1,0 +1,12 @@
+name: test
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  walkthrough:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run python -I tests/test_walkthrough.py

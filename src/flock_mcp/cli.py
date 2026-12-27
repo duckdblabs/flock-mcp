@@ -7,6 +7,8 @@
     flock-mcp sweep <collection-path> [--digest]              print the report clusters; the weekly digest reads this
     flock-mcp discover <org> [--write]                        collections the current gh login can read, as config entries
     flock-mcp init <path> [--name N] [--profile P] [--repo O/R] [--description D] [--lead @x] [--public]   scaffold a collection
+    flock-mcp ids mint | ids add <path> | ids add-sections <path> | ids check <path>   mint an id; stamp missing file/section ids; check the namespace
+    flock-mcp new <collection-path> <area>/<topic> --kind K [--title T] [--owner @x]   a memory file with minted id and frontmatter; prints path and id
 
 `km` is the deprecated name of the same binary, kept one release for the index workflow.
 """
@@ -137,6 +139,69 @@ def _init(argv):
     return 0
 
 
+def _new(argv):
+    a = list(argv); opt = {}
+    for k in ("--kind", "--title", "--owner"):
+        if k in a:
+            i = a.index(k); opt[k[2:]] = a[i + 1]; del a[i:i + 2]
+    if len(a) < 2 or "kind" not in opt:
+        return _usage()
+    import datetime as dt, tomllib
+    from flock_mcp import ids as I
+    from flock_mcp.indexer.build import load_profile
+    base = Path(a[0]).resolve(); rel = a[1].strip("/")
+    if not rel.endswith(".md"):
+        rel += ".md"
+    dst = base / "knowledge" / rel
+    if dst.exists():
+        print(f"{dst} exists", file=sys.stderr); return 1
+    cfg = tomllib.loads((base / "config.toml").read_text())
+    kinds = load_profile(cfg["base"]["profile"])["kinds"]
+    if opt["kind"] not in kinds:
+        print(f"kind {opt['kind']!r} not in profile kinds {kinds}", file=sys.stderr); return 1
+    owner = opt.get("owner") or cfg.get("people", {}).get("lead", "@CHANGE-ME")
+    new_id = I.mint(set(I.collect_ids(base)))
+    title = opt.get("title") or dst.stem.replace("-", " ").capitalize()
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(f"""---
+id: {new_id}
+topic: {dst.stem}
+kind: {opt['kind']}
+owner: "{owner}"
+last_verified: {dt.date.today().isoformat()}
+sources: []
+---
+# {title}
+
+""")
+    print(f"{dst.relative_to(base)}  id {new_id}  (link it from an overview as [[{new_id}]])")
+    return 0
+
+
+def _ids(argv):
+    from flock_mcp import ids as I
+    if not argv:
+        return _usage()
+    sub, rest = argv[0], argv[1:]
+    if sub == "mint":
+        base = Path(rest[0]).resolve() if rest else None
+        print(I.mint(set(I.collect_ids(base)) if base and (base / "knowledge").exists() else set())); return 0
+    base = Path(rest[0] if rest else ".").resolve()
+    if sub == "add":
+        for p, i in I.add_missing_ids(base):
+            print(f"{i}  {p.relative_to(base)}")
+        return 0
+    if sub == "add-sections":
+        for p, h, i in I.add_section_ids(base):
+            print(f"{i}  {p.relative_to(base)}  ## {h}")
+        return 0
+    if sub == "check":
+        problems = I.check(base)
+        print("\n".join(problems) if problems else f"ok: {len(I.collect_ids(base))} ids, no problems")
+        return 1 if problems else 0
+    return _usage()
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0].startswith("-"):
@@ -158,4 +223,8 @@ def main(argv=None):
         return _discover(rest)
     if cmd in ("init", "init-collection"):
         return _init(rest)
+    if cmd == "ids":
+        return _ids(rest)
+    if cmd == "new":
+        return _new(rest)
     return _usage()
