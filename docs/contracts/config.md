@@ -5,11 +5,11 @@ A base is a git repo:
 ```
 <base>/
   config.toml
-  knowledge/<area>/<topic>.md
+  collection/<area>/<topic>.md
   index/                      built by CI, published as release artifact, not committed
   CODEOWNERS                  owner map for the engineering profile
   .github/ISSUE_TEMPLATE/undocumented.yml
-  .github/workflows/index.yml     on push to knowledge/
+  .github/workflows/index.yml     on push to collection/
   .github/workflows/sweep.yml     weekly
   .github/workflows/stale.yml     monthly
 ```
@@ -65,5 +65,5 @@ path  = "~/src/your-team-knowledge"
 ```
 
 `[[bases]]` entries are still read (alias = the base's `name`). `[base].description` in the
-collection's own config is what it says about itself; `knowledge/_overview.md` with `id: 00000`
+collection's own config is what it says about itself; `collection/_overview.md` with `id: 00000`
 is its front door (`flock-mcp init` writes both).

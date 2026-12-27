@@ -23,7 +23,7 @@ settings, owners, thresholds, and the log destination live in each base's own `c
 ## Shape
 
 ```
-knowledge/*.md ──► indexer ──► knowledge.duckdb ──► server ──► log/*.ndjson
+collection/*.md ──► indexer ──► knowledge.duckdb ──► server ──► log/*.ndjson
                                                      │             │
                                                  GitHub API ◄── sweep
                                                      ▲             │
@@ -32,10 +32,10 @@ knowledge/*.md ──► indexer ──► knowledge.duckdb ──► server ─
 
 | part | owns | input | output |
 |---|---|---|---|
-| indexer | memory format, chunking, embeddings | `knowledge/` | `knowledge.duckdb` |
+| indexer | memory format, chunking, embeddings | `collection/` | `knowledge.duckdb` |
 | server | four MCP tools, log row, miss dedupe | index, `gh` token | log rows, issues |
 | sweep | escalation ladder, digest, stale | open issues | issues, Slack post |
-| ingest | bring existing markdown into a base: frontmatter, ids, section ids | a tree of .md, via an adapter (flock, plain tree) | files under `knowledge/` |
+| ingest | bring existing markdown into a base: frontmatter, ids, section ids | a tree of .md, via an adapter (flock, plain tree) | files under `collection/` |
 | capture | mining existing sources into topic files on a branch | transcripts, flock follow-ups, tickets, docs | a PR |
 | skill | agent instructions per domain | profile | SKILL.md |
 
@@ -55,7 +55,7 @@ reference is `<collection>/<id>` (contract: `docs/contracts/tools.md`).
 |---|---|
 | `search(collection, query, kind?, limit=8, offset=0)` | BM25 over one collection's sections; each hit carries a `ref`, plus `is_miss`, `index` (commit), `total`, `next_offset` (paging is best effort) |
 | `report(target, question, where_looked?, partial_answer?)` | a gap or a stale memory; `target` is `<collection>` or `<collection>/<id>` (the id's scope becomes the issue's area and owner). Local checkout: queued for `flock-mcp gaps`; remote: dedupe against open `undocumented` issues, bump or open, spool if the tracker is unreachable |
-| `explore(target)` | `<collection>`: front door (description, state, curated pointers from `knowledge/_overview.md`, id `00000`); `<collection>/<id>`: a memory with its sections and links as refs, or one section |
+| `explore(target)` | `<collection>`: front door (description, state, curated pointers from `collection/_overview.md`, id `00000`); `<collection>/<id>`: a memory with its sections and links as refs, or one section |
 | `explore_collections()` | alias, source, descriptions, direction, index commit, pending reports |
 | `sync(collection?)` | pull and rebuild now, returning the refs added or changed; push pending reports |
 | `add(collection, source, description?)` | bind one more collection for this session |
@@ -91,8 +91,8 @@ cd example-knowledge && git add -A && git commit -m scaffold
 # 2. one memory: `new` mints the id and writes the frontmatter, you (or your agent) write the body; link it from the root overview
 flock-mcp new . testing/run-the-tests --kind testing --title "Running the test suite"
 #   testing/run-the-tests.md  id 578v3  (link it from an overview as [[578v3]])
-echo '`make test` runs the unit tests; the slow ones need `SLOW=1`.' >> knowledge/testing/run-the-tests.md
-sed -i 's/- (none yet)/- [[578v3]] how to run the tests/' knowledge/_overview.md
+echo '`make test` runs the unit tests; the slow ones need `SLOW=1`.' >> collection/testing/run-the-tests.md
+sed -i 's/- (none yet)/- [[578v3]] how to run the tests/' collection/_overview.md
 # a young collection scores low in BM25; lower the miss floor until it grows
 sed -i 's/miss_score     = 3.0/miss_score     = 0.5/' config.toml
 
@@ -139,7 +139,7 @@ Inside the agent the loop is: `search` first, `explore(ref)` for the full text, 
 ## Rules the tool enforces
 
 1. One topic per memory file, with typed frontmatter and a stable 5-char id. Sections may carry an id too; ids survive moves (`docs/contracts/ids.md`).
-2. Nothing lands in `knowledge/` without a PR. The PR is the inbox; agents write issues, capture plugins open PRs.
+2. Nothing lands in `collection/` without a PR. The PR is the inbox; agents write issues, capture plugins open PRs.
 3. Every answer PR closes an `undocumented` issue.
 4. The question log never leaves the machine. Only issues do.
 5. A miss is never routed into a public base by guesswork.

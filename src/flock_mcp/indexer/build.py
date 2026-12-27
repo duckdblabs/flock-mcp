@@ -1,4 +1,4 @@
-"""km index build: knowledge/**/*.md -> knowledge.duckdb (files, sections, links, ids, FTS).
+"""km index build: collection/**/*.md -> knowledge.duckdb (files, sections, links, ids, FTS).
 
 Schema (docs/contracts/memory.md, ids.md):
   meta(key, value)
@@ -80,18 +80,18 @@ def parse_memory(path: Path, root: Path, kinds, problems):
 def _tree_hash(base: Path) -> str:
     import hashlib
     h = hashlib.sha1()
-    for p in sorted((base / "knowledge").rglob("*.md")):
+    for p in sorted((base / idmod.ITEMS_DIR).rglob("*.md")):
         st = p.stat(); h.update(f"{p.relative_to(base)}:{st.st_mtime_ns}:{st.st_size}\n".encode())
     return h.hexdigest()[:7]
 
 def git_sha(base: Path) -> str:
-    """The index staleness key. HEAD's short sha; with `+<hash>` of the knowledge tree when the working
+    """The index staleness key. HEAD's short sha; with `+<hash>` of the collection tree when the working
     tree is dirty, and `wt-<hash>` when there is no commit yet, so local edits and fresh scaffolds re-index."""
     r = subprocess.run(["git", "-C", str(base), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
     head = r.stdout.strip()
     if not head:
         return "wt-" + _tree_hash(base)
-    dirty = subprocess.run(["git", "-C", str(base), "status", "--porcelain", "--", "knowledge"], capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(["git", "-C", str(base), "status", "--porcelain", "--", idmod.ITEMS_DIR], capture_output=True, text=True).stdout.strip()
     return head + ("+" + _tree_hash(base) if dirty else "")
 
 def build(base: Path, out: Path, strict=True):
@@ -99,7 +99,7 @@ def build(base: Path, out: Path, strict=True):
     cfg = load_base_config(base)
     profile = load_profile(cfg["base"]["profile"])
     kinds = set(profile["kinds"])
-    root = base / "knowledge"
+    root = base / idmod.ITEMS_DIR
     problems, mems = [], []
     for p in sorted(root.rglob("*.md")):
         m = parse_memory(p, root, kinds, problems)

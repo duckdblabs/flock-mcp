@@ -16,5 +16,5 @@ in brackets, `[k7qxm]`.
 ## The root node
 `00000` is reserved for a collection's root: `explore("example")` is short for `explore("example/00000")`
 and returns the collection's description, state, and the curated pointers written in
-`knowledge/_overview.md`. It is a front door, not a table of contents; navigation is the `[[id]]` links
+`collection/_overview.md`. It is a front door, not a table of contents; navigation is the `[[id]]` links
 inside overviews.

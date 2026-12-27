@@ -25,20 +25,20 @@ async def main():
     # 1. create
     out = sh("init", str(col), "--name", "example", "--repo", "your-org/example-knowledge",
              "--description", "an example collection", "--lead", "@you", env=env)
-    assert "wrote config.toml" in out and "wrote knowledge/_overview.md" in out, out
+    assert "wrote config.toml" in out and "wrote collection/_overview.md" in out, out
     subprocess.run(["git", "-C", str(col), "add", "-A"], check=True); subprocess.run(["git", "-C", str(col), "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "scaffold"], check=True)
     # 2. one memory, linked from the root overview
     out = sh("new", str(col), "testing/run-the-tests", "--kind", "testing", "--title", "Running the test suite", "--owner", "@you", env=env)
     mid = out.split("id ")[1].split()[0]
     sys.path.insert(0, str(ROOT / "src")); from flock_mcp import ids
     sid = ids.mint({mid})
-    p = col / "knowledge" / "testing" / "run-the-tests.md"
+    p = col / "collection" / "testing" / "run-the-tests.md"
     p.write_text(p.read_text() + f"""`make test` runs the unit tests; the slow ones need `SLOW=1`.
 
 ## Flaky tests {{#{sid}}}
 `test_clock_skew` fails when the host clock jumps; rerun once before investigating.
 """)
-    ov = col / "knowledge" / "_overview.md"
+    ov = col / "collection" / "_overview.md"
     ov.write_text(ov.read_text().replace("- (none yet)", f"- [[{mid}]] how to run the tests"))
     # BM25 scores grow with the corpus: two files cannot reach the 3.0 floor calibrated on 300. A young
     # collection lowers miss_score in its own config.toml and raises it as it grows.
@@ -69,7 +69,7 @@ async def main():
         before = val(await c.call_tool("sync", {"collection": "example"}))[0]
         assert before["rebuilt"] is False
         # 5. edit a memory in the working tree: sync sees it (no commit needed) and names the changed ref
-        p = col / "knowledge" / "testing" / "run-the-tests.md"
+        p = col / "collection" / "testing" / "run-the-tests.md"
         p.write_text(p.read_text().replace("rerun once", "rerun twice"))
         after = val(await c.call_tool("sync", {"collection": "example"}))[0]
         assert after["rebuilt"] is True and after["index_before"] != after["index_after"], after

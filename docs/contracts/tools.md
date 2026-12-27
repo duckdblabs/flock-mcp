@@ -14,7 +14,7 @@ Bare ids `[k7qxm]` are for prose only and never cross the tool boundary.
 
 `00000` is reserved: it names the root node of a collection. `explore("kb")` is short for
 `explore("kb/00000")`. `km id` never mints it; `km ids check` rejects it anywhere but
-`knowledge/_overview.md`.
+`collection/_overview.md`.
 
 ## Tools
 
@@ -57,7 +57,7 @@ rule is satisfied by construction.
 `<collection>/<id>` → the file (full markdown, its sections listed as refs) or the section.
 `<collection>` / `<collection>/00000` → the root node: the collection record (source,
 description, local_description, visibility, index, synced) plus a curated handful of entry
-refs. The entry refs are the body of `knowledge/_overview.md` with `id: 00000` when the
+refs. The entry refs are the body of `collection/_overview.md` with `id: 00000` when the
 collection has one; otherwise the server synthesises the node from `[base] description` and
 says "use search". It is NOT a table of contents and never enumerates the tree. Navigation
 below the root is `[[id]]` links inside overviews, i.e. curation in the memories, not in the tool.
