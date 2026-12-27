@@ -1,0 +1,30 @@
+# Collection config, read by flock-mcp. Contract: flock-mcp/docs/contracts/config.md
+[base]
+name        = "example"
+profile     = "engineering"                # engineering | sql | your own in flock-mcp/profiles/
+visibility  = "private"             # private | public
+repo        = "duckdblabs/flock-mcp"                   # where reports become issues; must match the clone source
+description = "an example collection about flock-mcp itself: how memories, refs, reports and collections work"
+index_url   = "release:index-latest/memories.duckdb"
+
+[scope]
+repos = []                               # hint only: checkouts of these map to knowledge/git/<owner>/<repo>/
+
+[thresholds]
+miss_score     = 0.5      # five memories: see knowledge/collections/young-collection-scores.md      # BM25 floor; below is a miss (calibrated on a judged replay, 2026-11-27)
+min_coverage   = 0.5      # top hit must contain this share of the question's content terms
+dedupe_sim     = 0.5      # token overlap with an open undocumented issue to count as the same question
+cluster_people = 2
+cluster_asks   = 3
+escalate_asked = 5
+escalate_days  = 14
+
+[people]
+lead   = "@carlopi"
+owners = "CODEOWNERS"
+
+[redact]
+patterns = ["AKIA[0-9A-Z]{16}", "ghp_[A-Za-z0-9]{30,}", "(?i)bearer [a-z0-9._-]+"]
+
+[gaps]
+# mode = "live"   # default for a local checkout is "queue": review reports with `flock-mcp gaps`

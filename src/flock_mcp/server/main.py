@@ -1,7 +1,7 @@
 """flock-mcp serve: MCP server over one or more collections, stdio. Contract: docs/contracts/tools.md.
 
   flock-mcp serve [--collection ALIAS=SOURCE ...] [--scope PREFIX]
-  flock-mcp --collection example=duckdblabs/example-knowledge         (serve is the default)
+  flock-mcp --collection example=./example                           (serve is the default)
 
 Tools: search, report, explore, explore_collections, sync, add. The v1 names (search_memories,
 get_memory, log_miss, list_gaps) remain for one release as deprecated shims.

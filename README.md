@@ -7,8 +7,16 @@ and a weekly GitHub Actions job over issues.
 
 Status: skeleton. Contracts first, code second. See `docs/contracts/`.
 
-**This repo is public and contains no knowledge.** It is the mechanism only. The bases it
-serves are separate repos, private or public, listed in a config file outside this repo:
+**This repo is public and contains no team knowledge.** It is the mechanism, plus `example/`: a
+complete collection whose memories are about flock-mcp itself, so a fresh clone has something to
+serve. Try it:
+
+```
+uv sync && uv run flock-mcp --collection example=./example      # or just `claude` here: .mcp.json serves it
+uv run flock-mcp search --collection example=./example "how do I cite a hit in prose"
+```
+
+The collections it serves for real are separate repos, private or public, listed in a config file outside this repo:
 `~/.config/flock-mcp/config.toml` (template: `config.example.toml`; `flock-mcp discover <org>` writes it). Instance-specific
 settings, owners, thresholds, and the log destination live in each base's own `config.toml`.
 
@@ -31,8 +39,8 @@ knowledge/*.md ──► indexer ──► knowledge.duckdb ──► server ─
 | capture | mining existing sources into topic files on a branch | transcripts, flock follow-ups, tickets, docs | a PR |
 | skill | agent instructions per domain | profile | SKILL.md |
 
-A new base starts from the template repo `template-knowledge` (issue template, workflows,
-`config.toml`, `CODEOWNERS`). This repo ships no base files of its own.
+A new collection starts with `flock-mcp init <path>` (config, CODEOWNERS, root overview, index workflow,
+`.mcp.json`); `example/` shows what one looks like with a few memories in it.
 
 One server serves many **bases**. A base is a repo laid out per `docs/contracts/config.md`
 and described by a **profile** in `profiles/`. The proof that this tool is generic:
@@ -58,15 +66,57 @@ The question log is itself a collection, alias `log`: `search("log", …)` finds
 ## Command line
 
 ```
-flock-mcp --collection example=duckdblabs/example-knowledge         # the MCP server (serve is implied)
+flock-mcp --collection example=./example                           # the MCP server (serve is implied)
 flock-mcp init <path> [--name N --repo O/R --description D]           # scaffold a collection
 flock-mcp index build <path> --out index/memories.duckdb              # what serve does on the fly; CI runs it
 flock-mcp search --collection example=<path|owner/repo> "<question>"       # the server's search from the shell
 flock-mcp gaps [file N.. --path P | drop N..]                          # queued reports of a local checkout
 flock-mcp discover <org> [--write]                                     # readable collection-shaped repos, as config entries
+flock-mcp ids mint | add <path> | add-sections <path> | check <path>   # the id namespace
+flock-mcp new <path> <area>/<topic> --kind K [--title T]                # a memory file with minted id and frontmatter
 ```
 
 `km` is the deprecated name of the same binary.
+
+## Walkthrough: from an empty directory to an agent using it
+
+Executable as `tests/test_walkthrough.py` (CI runs it on every push), so it stays true.
+
+```
+# 1. create a collection: config.toml, CODEOWNERS, the root overview (id 00000), the index workflow, .mcp.json
+flock-mcp init ./example-knowledge --name example --repo your-org/example-knowledge \
+    --description "an example collection" --lead @you
+cd example-knowledge && git add -A && git commit -m scaffold
+
+# 2. one memory: `new` mints the id and writes the frontmatter, you (or your agent) write the body; link it from the root overview
+flock-mcp new . testing/run-the-tests --kind testing --title "Running the test suite"
+#   testing/run-the-tests.md  id 578v3  (link it from an overview as [[578v3]])
+echo '`make test` runs the unit tests; the slow ones need `SLOW=1`.' >> knowledge/testing/run-the-tests.md
+sed -i 's/- (none yet)/- [[578v3]] how to run the tests/' knowledge/_overview.md
+# a young collection scores low in BM25; lower the miss floor until it grows
+sed -i 's/miss_score     = 3.0/miss_score     = 0.5/' config.toml
+
+# 3. the checks: ids valid and unique, kinds in the profile, every [[id]] resolves
+flock-mcp ids check .                                 # ok: 2 ids, no problems
+flock-mcp index build . --out /tmp/k.duckdb          # index: /tmp/k.duckdb (2 files, 2 sections)
+
+# 4. use it from the shell, then from an agent (the generated .mcp.json serves this checkout as `example`)
+flock-mcp search --collection example=. "how do I run the slow tests"
+claude            # in this directory: search(collection="example", ...), explore("example"), report("example/578v3", ...)
+
+# 5. a path collection queues reports instead of filing them; review the queue, file or drop
+flock-mcp gaps --collection example
+flock-mcp gaps file 1 --path .
+
+# 6. publish: reports now become issues in the repo, sync picks up merged PRs, discover finds it
+gh repo create your-org/example-knowledge --private --source . --push
+claude mcp add --scope user knowledge -- uvx --from git+https://github.com/duckdblabs/flock-mcp \
+    flock-mcp --collection example=your-org/example-knowledge
+flock-mcp discover your-org
+```
+
+Inside the agent the loop is: `search` first, `explore(ref)` for the full text, cite `[578v3]`, and on
+`is_miss: true` answer from the code and `report` once so the gap becomes an issue for the owner.
 
 ## Seeing whether it helps
 

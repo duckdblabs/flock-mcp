@@ -6,7 +6,7 @@ ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 ROOT_ID = "00000"          # reserved: the root node of a collection (knowledge/_overview.md); never minted
 ROOT_PATH = "_overview.md"  # the only file allowed to carry ROOT_ID, relative to knowledge/
 ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{5}$")
-FM_ID_RE = re.compile(r"^id:\s*([^\s#]+)", re.M)
+FM_ID_RE = re.compile(r"""^id:\s*["']?([^\s#"']+)["']?""", re.M)
 SEC_ID_RE = re.compile(r"^#{2,6}\s.*\{#([0-9a-z]{5})\}\s*$", re.M)
 LINK_RE = re.compile(r"\[\[([0-9a-z]{5})\]\]")
 
