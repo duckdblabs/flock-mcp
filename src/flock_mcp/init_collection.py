@@ -1,6 +1,6 @@
 """flock-mcp init <path>: scaffold a collection (docs/contracts/config.md, tools.md).
 
-Writes config.toml, CODEOWNERS, knowledge/_overview.md (the root node, id 00000), the index workflow and a
+Writes config.toml, CODEOWNERS, collection/_overview.md (the root node, id 00000), the index workflow and a
 .mcp.json that serves the checkout itself; runs `git init` when the path is not a repo. Never overwrites
 an existing file. Knowledge itself is not shipped: the overview is the only memory, and it is empty.
 """
@@ -19,7 +19,7 @@ description = "{description}"
 index_url   = "release:index-latest/memories.duckdb"
 
 [scope]
-repos = []                               # hint only: checkouts of these map to knowledge/git/<owner>/<repo>/
+repos = []                               # hint only: checkouts of these map to collection/git/<owner>/<repo>/
 
 [thresholds]
 miss_score     = 3.0      # BM25 floor; below is a miss (calibrated on a judged replay, 2026-11-27)
@@ -41,9 +41,9 @@ patterns = ["AKIA[0-9A-Z]{{16}}", "ghp_[A-Za-z0-9]{{30,}}", "(?i)bearer [a-z0-9.
 # mode = "live"   # default for a local checkout is "queue": review reports with `flock-mcp gaps`
 ''',
 "CODEOWNERS": '''# path prefix -> who answers `undocumented` issues for it
-knowledge/                                {lead}
+collection/                               {lead}
 ''',
-"knowledge/_overview.md": '''---
+"collection/_overview.md": '''---
 id: "{root}"
 topic: _overview
 kind: overview
@@ -61,7 +61,7 @@ Start here. Link the few overviews a newcomer should read first, as `[[id]]`:
 ''',
 ".github/workflows/index.yml": '''name: index
 on:
-  push: {{ branches: [main], paths: [knowledge/**] }}
+  push: {{ branches: [main], paths: [collection/**] }}
   workflow_dispatch:
 jobs:
   build:

@@ -2,6 +2,7 @@
 instead of mutating. Issue body contract: docs/contracts/issue.md."""
 import json, os, re, subprocess, sys, datetime as dt
 from pathlib import Path
+from ..ids import ITEMS_DIR
 
 DRY = os.environ.get("FLOCK_MCP_DRY_RUN") == "1"
 TOKEN_RE = re.compile(r"[a-z0-9_]{3,}")
@@ -47,11 +48,11 @@ def find_duplicate(repo: str, question: str, threshold: float) -> dict | None:
     return best if best_s >= threshold else None
 
 def codeowner(base_path: Path, area: str) -> str | None:
-    """Longest matching prefix in CODEOWNERS for knowledge/<area>."""
+    """Longest matching prefix in CODEOWNERS for collection/<area>."""
     f = base_path / "CODEOWNERS"
     if not f.exists():
         return None
-    target = f"knowledge/{area}".rstrip("/") + "/"
+    target = f"{ITEMS_DIR}/{area}".rstrip("/") + "/"
     best, best_len = None, -1
     for ln in f.read_text().splitlines():
         ln = ln.split("#")[0].strip()

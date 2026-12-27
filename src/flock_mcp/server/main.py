@@ -173,7 +173,7 @@ def build_server(specs, default_scope=None) -> MCPServer:
         return _report(c, question, where_looked, partial_answer, area, memory, owner, ctx)
 
     def _node_file(c, r):
-        text = (c.path / "knowledge" / r["path"]).read_text()
+        text = (c.path / idmod.ITEMS_DIR / r["path"]).read_text()
         secs = Q.file_sections(c.con, r["file_id"])
         links = list(dict.fromkeys(LINK_RE.findall(text)))     # document order: the overview's order is the curation
         return {"ref": f"{c.alias}/{r['file_id']}", "collection": c.alias, "kind": r.get("file_kind"), "title": r.get("title"),
@@ -201,7 +201,7 @@ def build_server(specs, default_scope=None) -> MCPServer:
                 f = _node_file(c, r)
                 node.update(title=f["title"], markdown=f["markdown"], pointers=f["links"])
             else:
-                node.update(pointers=[], hint="no root overview (knowledge/_overview.md with id 00000) yet; use search")
+                node.update(pointers=[], hint="no root overview (collection/_overview.md with id 00000) yet; use search")
             return node
         if r is None:
             return {"error": f"{target!r} not found in {c.alias}"}
@@ -306,7 +306,7 @@ def build_server(specs, default_scope=None) -> MCPServer:
         for c in ([_col(base)] if base else list(reg.values())):
             r = Q.resolve(c.con, id_or_path)
             if r is None:
-                row = c.con.execute("SELECT id FROM files WHERE path = ?", [id_or_path.removeprefix("knowledge/")]).fetchone()
+                row = c.con.execute("SELECT id FROM files WHERE path = ?", [id_or_path.removeprefix(idmod.ITEMS_DIR + "/")]).fetchone()
                 r = Q.resolve(c.con, row[0]) if row else None
             if r:
                 out = explore(f"{c.alias}/{r['id']}", ctx)

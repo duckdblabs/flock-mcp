@@ -135,7 +135,7 @@ def _init(argv):
     from flock_mcp.init_collection import init
     written = init(Path(a[0] if a else "."), visibility="public" if public else "private", **opt)
     print("\n".join(f"wrote {w}" for w in written) if written else "nothing to write: every file exists")
-    print("next: edit config.toml (repo, description), CODEOWNERS; add memories under knowledge/; commit")
+    print("next: edit config.toml (repo, description), CODEOWNERS; add memories under collection/; commit")
     return 0
 
 
@@ -152,7 +152,7 @@ def _new(argv):
     base = Path(a[0]).resolve(); rel = a[1].strip("/")
     if not rel.endswith(".md"):
         rel += ".md"
-    dst = base / "knowledge" / rel
+    dst = base / I.ITEMS_DIR / rel
     if dst.exists():
         print(f"{dst} exists", file=sys.stderr); return 1
     cfg = tomllib.loads((base / "config.toml").read_text())
@@ -185,7 +185,7 @@ def _ids(argv):
     sub, rest = argv[0], argv[1:]
     if sub == "mint":
         base = Path(rest[0]).resolve() if rest else None
-        print(I.mint(set(I.collect_ids(base)) if base and (base / "knowledge").exists() else set())); return 0
+        print(I.mint(set(I.collect_ids(base)) if base and (base / I.ITEMS_DIR).exists() else set())); return 0
     base = Path(rest[0] if rest else ".").resolve()
     if sub == "add":
         for p, i in I.add_missing_ids(base):

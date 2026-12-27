@@ -19,6 +19,6 @@ attribute, `## Flaky tests {#n8vzq}`, so a section can be cited and later promot
 without losing its id. `flock-mcp ids add-sections <collection>` stamps missing ones.
 
 ## Where a file lives
-The path under `knowledge/` is the scope: `git/<owner>/<repo>/<area>/<topic>.md` for code,
+The path under `collection/` is the scope: `git/<owner>/<repo>/<area>/<topic>.md` for code,
 `generic/` for craft that is not tied to code. Nothing references the path, only ids, so moving a
 file costs nothing. `flock-mcp ids check <collection>` verifies the namespace and every `[[id]]` link.

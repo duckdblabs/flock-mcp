@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from ..indexer.build import build, load_base_config, load_profile, git_sha
 from ..indexer import query as Q
-from .. import log as L
+from .. import log as L, ids as idmod
 
 DEFAULT_CONFIG = Path(os.environ.get("FLOCK_MCP_CONFIG", "~/.config/flock-mcp/config.toml")).expanduser()
 DEFAULT_CACHE = Path("~/.cache/flock-mcp").expanduser()
@@ -215,9 +215,9 @@ def load_collections(specs: list[str] | None = None, config_path: Path = DEFAULT
 def _changed_paths(path: Path, before: str, after: str) -> list[str]:
     if before in ("unknown", "none") or before == after:
         return []
-    r = subprocess.run(["git", "-C", str(path), "diff", "--name-only", before, after, "--", "knowledge"],
+    r = subprocess.run(["git", "-C", str(path), "diff", "--name-only", before, after, "--", idmod.ITEMS_DIR],
                        capture_output=True, text=True)
-    return [p.removeprefix("knowledge/") for p in r.stdout.split() if p.endswith(".md")]
+    return [p.removeprefix(idmod.ITEMS_DIR + "/") for p in r.stdout.split() if p.endswith(".md")]
 
 def pull(c: Collection, force: bool = False, refresh_minutes: int = 60) -> dict:
     """Pull (remote sources) and rebuild when the commit moved. Returns before/after and changed refs."""
