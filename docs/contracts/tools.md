@@ -116,8 +116,8 @@ aliases with descriptions. A code repo may check in its own `.mcp.json` pointing
 collection so a fresh checkout is wired without a launcher.
 
 ```
-flock-mcp --collection kb=duckdblabs/ducklabs-code-knowledge-base \
-          --collection backlog=~/repo/ducklabs-flock/follow-ups
+flock-mcp --collection example=duckdblabs/example-knowledge \
+          --collection backlog=~/src/your-team-backlog
 ```
 
 `flock-mcp discover <org> [--write]` lists the collection-shaped repos (root `config.toml` with
@@ -130,9 +130,9 @@ Config file form adds `description`:
 
 ```toml
 [[collections]]
-alias = "kb"
-repo  = "duckdblabs/ducklabs-code-knowledge-base"
-description = "how to build, test and extend DuckDB"
+alias = "example"
+repo  = "duckdblabs/example-knowledge"
+description = "an example collection; not created yet"
 ```
 
 ## Migration

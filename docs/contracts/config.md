@@ -16,11 +16,11 @@ A base is a git repo:
 
 ```toml
 [base]
-name       = "ducklabs-code-knowledge-base"
+name       = "example-knowledge"
 profile    = "engineering"             # file in flock-mcp/profiles/
-description = "how to build, test and extend DuckDB and its extensions"
-visibility = "private"                 # private | public
-repo       = "duckdblabs/ducklabs-code-knowledge-base"
+description = "an example collection; not created yet"
+visibility = "public"                  # private | public
+repo       = "duckdblabs/example-knowledge"
 index_url  = "release:latest/knowledge.duckdb"
 
 [scope]
@@ -56,12 +56,12 @@ The server's own config binds collections to aliases (`tools.md`):
 ```toml
 # ~/.config/flock-mcp/config.toml  (full template: config.example.toml in flock-mcp)
 [[collections]]
-alias = "kb"
-repo  = "duckdblabs/ducklabs-code-knowledge-base"
-description = "how to build, test and extend DuckDB"      # local_description
+alias = "example"
+repo  = "duckdblabs/example-knowledge"
+description = "an example collection; not created yet"      # local_description
 [[collections]]
-alias = "sql"
-path  = "~/src/duckdb-sql-knowledge"
+alias = "team-kb"
+path  = "~/src/your-team-knowledge"
 ```
 
 `[[bases]]` entries are still read (alias = the base's `name`). `[base].description` in the
