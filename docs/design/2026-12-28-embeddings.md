@@ -153,17 +153,16 @@ index. `server/main.py`: `search` passes the embedder through. `pyproject.toml`:
 `score DESC, path, position`"; `similarity` and `fused` join `score` and `coverage` as hints; the existing
 sentence about embeddings flipping near-ties across machines becomes operative.
 
-### How the model gets onto a box (never at serve time)
+### How the model gets onto a machine (never at serve time)
 
-The model directory is 64 MB (three small JSON files, `tokenizer.json`, one `.onnx`). Options, in order:
-1. **Release asset** on the flock-mcp GitHub repo (`bge-small-en-v1.5-onnx.tar`, versioned by the model
-   sha), fetched by a `flock-mcp model fetch` subcommand at **install** time — the same moment `uv tool
-   install` runs; boxes reach GitHub. The subcommand is the only code path that downloads anything, and
-   the server never calls it.
-2. Mirror the same tar in the fleet's S3 bucket for boxes whose GitHub reach is uv-only; fetch with the
-   instance role in the box bootstrap (`flock-mcp model fetch --from s3://…`).
-3. Bake it into the EC2 image next to the uv tool. Zero network at boot; the image already carries the
-   tool, so this is one more file.
+Done 2026-12-28: `flock-mcp model fetch` (`src/flock_mcp/models.py`). The model is pinned by content: name,
+upstream repository and revision, sha256 of each of its five files. Sources in order: the release asset
+`model-bge-small-en-v1.5-51f1bd0a` on this repository (boxes reach GitHub), then the upstream Hugging Face
+files at the pinned revision; `--from <tarball|url|dir>` overrides. Every file is verified before the
+directory is moved into `~/.cache/flock-mcp/models/<name>`. A complete model there is used by `serve` with
+no configuration at all; `[embeddings]`/`FLOCK_MCP_EMBED_DIR` are only for another model or other knobs.
+The fetch command is the only code path that downloads anything; the server never calls it. An image bake
+or an S3 mirror is `model fetch --from` at bootstrap time.
 
 The model name and sha live in `meta.embed_model` of every index, so a mismatch between a Mac and a box is
 visible in `explore_collections()` (`index` record can grow an `embed_model` field) rather than silent.

@@ -10,6 +10,7 @@
     flock-mcp ids mint | ids add <path> | ids add-sections <path> | ids check <path>   mint an id; stamp missing file/section ids; check the namespace
     flock-mcp new <collection-path> <area>/<topic> --kind K [--title T] [--owner @x]   a memory file with minted id and frontmatter; prints path and id
     flock-mcp ingest flock <flock-clone> <collection-path> [--select team|personal] [--owner @x]   bring a ducklabs-flock shared_memories tree in
+    flock-mcp model fetch [NAME] [--from SRC] [--force] | model verify | model list   the embedding model (the only command that downloads; fetched = used by serve)
 
 `km` is the deprecated name of the same binary, kept one release for the index workflow.
 """
@@ -242,4 +243,7 @@ def main(argv=None):
         return _new(rest)
     if cmd == "ingest":
         return _ingest(rest)
+    if cmd == "model":
+        from flock_mcp.models import cli as model_cli
+        return model_cli(rest)
     return _usage()

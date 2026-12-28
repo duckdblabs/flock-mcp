@@ -2,9 +2,10 @@
 question at query time; query.py fuses the BM25 top-`pool` and the cosine top-`pool` over ALL sections by
 reciprocal rank (a section outside one list scores 0 from that list). Design: docs/design/2026-12-28-embeddings.md.
 
-Nothing here downloads anything. The model is a directory of files that got onto the machine some other
-way (release asset, image bake, scp); when it is missing, or the optional dependency is not installed, the
-embedder is None and search is plain BM25, exactly as before.
+Nothing here downloads anything. `flock-mcp model fetch` (models.py) puts the pinned model under
+~/.cache/flock-mcp/models/<name>; when it is there and complete it is used with no configuration at all.
+When it is missing, or the optional dependency is not installed, the embedder is None and search is plain
+BM25, exactly as before. `[embeddings]` / FLOCK_MCP_EMBED_DIR only matter for another model or other knobs.
 
 Server config:
   [embeddings]
@@ -164,14 +165,22 @@ def load_embedder(cfg: dict | None):
     env_dir = os.environ.get("FLOCK_MCP_EMBED_DIR")
     if env_dir:
         cfg["backend"] = os.environ.get("FLOCK_MCP_EMBED_BACKEND", cfg.get("backend") or "onnx"); cfg["model_dir"] = env_dir
-    backend = (cfg.get("backend") or "none").lower()
+    backend = (cfg.get("backend") or "").lower()
+    if not backend and not cfg.get("model_dir"):
+        # no configuration at all: a model `flock-mcp model fetch` put in place is used, nothing else is looked for
+        from ..models import installed, DEFAULT_MODEL
+        d = installed(DEFAULT_MODEL)
+        if d is None:
+            return None
+        cfg["backend"], cfg["model_dir"] = "onnx", str(d); backend = "onnx"
     if backend == "none":
         return None
     try:
         if backend in ("onnx", "model2vec"):
-            d = Path(cfg.get("model_dir", "")).expanduser()
+            from ..models import model_dir as _mdir, DEFAULT_MODEL
+            d = Path(cfg.get("model_dir") or _mdir(DEFAULT_MODEL)).expanduser()
             if not d.is_dir():
-                _note(f"model_dir {d} not found; search is BM25 only"); return None
+                _note(f"model_dir {d} not found; search is BM25 only (flock-mcp model fetch)"); return None
             return OnnxEmbedder(d) if backend == "onnx" else Model2VecEmbedder(d)
         if backend == "bedrock":
             return BedrockEmbedder(cfg.get("model", "amazon.titan-embed-text-v2:0"), cfg.get("region"), int(cfg.get("dim", 256)))
