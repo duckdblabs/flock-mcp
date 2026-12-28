@@ -16,8 +16,9 @@ and contract to do it without breaking the determinism the contract promises?
   "embed once on the Mac and ship the index" shortcut unless the box also has the model.
 - Boxes reach AWS Bedrock (instance role), PyPI and GitHub (via uv). They do **not** reach Hugging Face.
   Anything that downloads a model at serve time is out; anything hosted that is not Bedrock is out.
-- `tools.md`: ordering is total, the lexical candidate set is the source of truth, embeddings may reorder
-  it, embeddings are bit-stable on one machine but not across machines. No `is_miss` (dropped 2026-12-28);
+- `tools.md`: ordering is total, embeddings are bit-stable on one machine but not across machines.
+  (The spike's first cut kept the lexical candidate set as the source of truth; revised 2026-12-28, see
+  "Revision: union, not rerank" below.) No `is_miss` (dropped 2026-12-28);
   scores stay hints.
 - Dependency weight: today `duckdb + mcp + pyyaml`. The package is installed with `uv tool` on every box.
 
@@ -181,8 +182,8 @@ visible in `explore_collections()` (`index` record can grow an `embed_model` fie
 - Paging stays correct within a machine and an index: the pool is the top-`pool` BM25 candidates, which is
   deterministic, so page 2 is page 1's continuation. Across a background rebuild it is best effort, as
   before.
-- The embedding never adds or removes a candidate; `total`, `coverage` and the lexical `score` are
-  untouched. A question with no lexical hit returns no hits, as today.
+- (First cut, superseded.) The embedding never added or removed a candidate. See the revision below:
+  cosine-only sections now enter the union with `score: null`, and `total` grows by their number.
 
 ### Fallback = plain BM25, when
 
@@ -190,17 +191,68 @@ visible in `explore_collections()` (`index` record can grow an `embed_model` fie
   `model_dir` is missing; the model fails to load; the index was built by a server with a different (or no)
   model. Each is one line on stderr at startup, never an error to the agent, never an exception in `search`.
 
+## Revision: union, not rerank (decided 2026-12-28)
+
+The first cut only reordered the BM25 pool, so a question phrased with none of the memory's words could
+never reach it, which is the case embeddings exist for. Cost was never the reason: a brute-force
+`array_cosine_similarity` over all ~1200 `FLOAT[384]` rows is well under a millisecond in DuckDB. Decided
+with the user: take the BM25 top-`pool` and the cosine top-`pool` over **all** sections, union them, fuse
+by reciprocal rank with `weight` on the cosine term, and give a section 0 points from any list it is not
+in. BM25 hits past the pool follow in BM25 order. The measurements above were taken with the first cut;
+the tuning loop below re-measures the union (the eval script is unchanged in use).
+
 ## Tuning the FTS / embedding balance (to be iterated)
 
-Decided 2026-12-28: the rerank ships as optional, and the *balance* between BM25 and cosine is explicitly
-not settled. The three knobs are `weight` (cosine rank weight vs BM25 rank, 0 = pure BM25), `pool` (how
-many BM25 candidates the reranker may reorder) and `rrf_k`. They live in `[embeddings]` of the server
-config and can be overridden per process with `FLOCK_MCP_EMBED_WEIGHT`, `FLOCK_MCP_EMBED_POOL`,
-`FLOCK_MCP_EMBED_RRF_K`, so one machine can run a different setting without a config edit;
-`explore_collections()` reports the active `embed_model` and `fusion` so two machines can be compared.
-Iteration loop: `scripts/embed_eval.py --json` over the logged questions → judge the flips (LLM or human,
-section bodies not titles) → move one knob → repeat. Starting point: weight 0.5 / pool 20 / k 60 (20 %
-top-1 movement on 312 questions); pool 10 gives 14 %, pool 50 gives 24–28 %, weight 1.0 / pool 50 gives 35 %.
+Decided 2026-12-28 with the user, after a judged pass over the 61 top-1 flips of the first cut
+(8 better, 19 worse, 9 lateral, 25 both-wrong: rank fusion at w=0.5 was *negative* at top-1; dominant
+failure "the fact is in the body, the embedding prefers the section whose heading is about the question's
+nouns"; genuine wins were lexical accidents such as cross-repo homonyms):
+
+1. **Fuse scores, not ranks**: `fused = w * lexical + (1 - w) * cosine`, both terms and the result in 0..1,
+   so `fused` is comparable across questions and machines (raw BM25 is not).
+2. **`lexical` has an absolute scale**: BM25 over the larger of the question's best BM25 score and its
+   ideal score, the sum of its terms' IDFs (`log((N - df + 0.5)/(df + 0.5) + 1)`, the index's own analyzer
+   via `fts_main_sections.analyze_text`; a term no section carries counts with df 0). A covered question
+   gets max-normalization (best hit 1, the rest relative, no clamping); a question the collection lacks
+   stays low for every hit instead of its best weak hit being promoted to 1 (e.g. 0.12 for a question
+   about a Julia release runbook nobody wrote). Pure clamping at the ideal was tried and regressed:
+   several hits saturate at 1 and cosine alone decides among them.
+3. **Default w = 0.7.** Tuning set: the 27 judged flips with a clear right section (8 where the hybrid
+   top-1 was right, 19 where BM25's was), biased toward BM25 by construction. Rank of the right section:
+
+   | setting | top-1 flips / 312 | right@1 / 27 | right@3 | right@8 | MRR |
+   |---|---|---|---|---|---|
+   | BM25 only | 0 | 18 | 25 | 26 | 0.791 |
+   | score w=0.9 | 5 | 18 | 25 | 26 | 0.791 |
+   | score w=0.8 | 8 | 18 | 25 | 26 | 0.793 |
+   | **score w=0.7** | 15 | 19 | 25 | 26 | 0.818 |
+   | score w=0.6 | 22 | 19 | 25 | 26 | 0.818 |
+   | score w=0.5 | 27 | 20 | 24 | 26 | 0.827 |
+   | score w=0.3 | 55 | 16 | 23 | 26 | 0.745 |
+   | **sweep 0.7 / BM25 / cosine / 0.7** (shipped order) | 15 | 19 | 23 | 26 | 0.804 |
+   | rrf w=0.5 (first cut) | 88 | 8 | 15 | 22 | 0.478 |
+
+   The sweep's first pick is the w=0.7 pick, so right@1 is identical; right@3 drops by two because slots 2
+   and 3 are now the single-signal hedges (the cosine pick is a section with no lexical match for 109 of
+   the 312 questions), and right@8, the metric that matters when reading eight local snippets is cheap,
+   is unchanged at 26/27 (the 27th is a question whose answer BM25 also missed).
+   `pool` made no difference between 20 and 50: the cosine top-20 already holds every contender.
+
+4. **Presentation (decided later the same day): 8 items, in the sweep order, no numbers.** The agent gets
+   the best hit at 0.7/0.3 first, then the best pure-BM25 hit not yet shown, then the best pure-cosine hit
+   not yet shown, then the 0.7/0.3 tail;
+   `score`, `coverage`, `lexical`, `similarity`, `fused` are computed (CLI, eval, log) but not returned by the
+   `search` tool. Reason: agents read the top snippets and rarely explore (3 % opened, 4 % cited in the
+   transcript review); a per-hit number next to the first hit deepens that anchoring, and the two
+   single-signal picks are the hedge against a wrong first pick. Measured on the 27 labels below.
+
+Knobs: `method` (sweep | score | rrf), `weight`, `pool`, `rrf_k` in `[embeddings]`, overridable per process with
+`FLOCK_MCP_EMBED_METHOD` / `_WEIGHT` / `_POOL` / `_RRF_K`; `explore_collections()` reports the active
+`embed_model` and `fusion`. Iteration loop: `scripts/embed_eval.py --json` over the logged questions,
+judge the flips on section *bodies*, move one knob, repeat; the metric that matters is "right answer
+still in the top 3", since agents read the top-3 snippets. Not yet tried: adaptive weight
+(`w = w0 * best lexical`), geometric mean, a coverage gate (cosine may only promote a section that holds
+the rarest query term), embedding per bullet/paragraph with max-pooling.
 
 ## Open questions
 
@@ -208,8 +260,7 @@ top-1 movement on 312 questions); pool 10 gives 14 %, pool 50 gives 24–28 %, w
    worse / 7 neutral, but that is one reader. A cheap next step: replay the 61 flips through an LLM judge
    with both sections' full text, or have two humans label 30 of them. The same harness
    (`scripts/embed_eval.py --json`) produces the material.
-2. Pool and weight are guesses anchored on "BM25 stays dominant". pool=20/w=0.5 vs pool=10/w=0.5 (14 %)
-   vs pool=50/w=0.5 (24–28 %): pick after (1).
+2. (Settled for now: w = 0.7, see Tuning.) Re-judge after the next batch of logged questions.
 3. Should the rerank be collection-level config (a `[search]` table in the collection's `config.toml`) or
    server-level as prototyped? Server-level matches "one model per machine"; collection-level would let a
    backlog collection opt out. Probably server-level with a per-collection `embeddings = false`.

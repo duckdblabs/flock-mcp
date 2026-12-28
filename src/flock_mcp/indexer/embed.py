@@ -1,6 +1,6 @@
-"""Optional embedding reranker: a local sentence-embedding model fills sections.embedding at build time and
-embeds the question at query time; query.py fuses the cosine rank with the BM25 rank (reciprocal rank
-fusion) over the lexical candidate set. Design: docs/design/2026-12-28-embeddings.md.
+"""Optional hybrid search: a local sentence-embedding model embeds every section at build time and the
+question at query time; query.py fuses the BM25 top-`pool` and the cosine top-`pool` over ALL sections by
+reciprocal rank (a section outside one list scores 0 from that list). Design: docs/design/2026-12-28-embeddings.md.
 
 Nothing here downloads anything. The model is a directory of files that got onto the machine some other
 way (release asset, image bake, scp); when it is missing, or the optional dependency is not installed, the
@@ -11,9 +11,10 @@ Server config:
   backend   = "onnx"            # onnx | model2vec | bedrock | none   (default: none)
   model_dir = "~/.cache/flock-mcp/models/bge-small-en-v1.5"   # onnx / model2vec: local files only
   model     = "amazon.titan-embed-text-v2:0"                  # bedrock only
-  weight = 0.5    # cosine rank weight relative to the BM25 rank (1.0 = equal)
-  rrf_k  = 60     # reciprocal-rank-fusion constant
-  pool   = 20     # how many BM25 candidates the reranker may reorder; the rest stay in BM25 order
+  method = "sweep"  # sweep: best at w, best BM25, best cosine, then score order | score: w * lexical + (1-w) * cosine | rrf
+  weight = 0.7    # score: BM25 share, 0..1 (1 = pure BM25, 0 = pure cosine); rrf: cosine term weight
+  rrf_k  = 60     # reciprocal-rank-fusion constant (method rrf)
+  pool   = 20     # candidates taken from EACH list (BM25 top-pool, cosine top-pool); outside a list = 0 from it
 Environment override for the common case: FLOCK_MCP_EMBED_DIR=<model_dir> (backend onnx).
 """
 import json, os, sys
@@ -32,9 +33,13 @@ MODEL_INFO = {
 
 @dataclass
 class Fusion:
-    weight: float = 0.5
-    rrf_k: int = 60
-    pool: int = 20
+    weight: float = 0.7       # score: BM25 share in 0..1 (1 = pure BM25, 0 = pure cosine);  rrf: cosine term weight
+    rrf_k: int = 60           # rank fusion only
+    pool: int = 20            # candidates taken from EACH list (BM25 top-pool, cosine top-pool over all sections)
+    method: str = "sweep"     # "score": weight * lexical (0 outside the BM25 top-pool) + (1-weight) * cosine (0..1, every section)
+                              # "sweep": best at `weight`, then best pure BM25 not yet taken, then best pure cosine not yet
+                              #          taken, then the rest in `score` order at `weight`   (the default, what agents get)
+                              # "rrf":   1/(k + bm25_rank) + weight/(k + cosine_rank), 0 from a list the section is not in
 
 def doc_text(title: str, heading: str, body: str, position: int) -> str:
     head = title if position == 0 else f"{title} — {heading}"
@@ -142,9 +147,15 @@ def fusion_from_config(cfg: dict | None) -> Fusion:
     def pick(key, env, cast, default):
         v = os.environ.get(env)
         return cast(v if v not in (None, "") else cfg.get(key, default))
-    return Fusion(weight=pick("weight", "FLOCK_MCP_EMBED_WEIGHT", float, 0.5),
+    method = pick("method", "FLOCK_MCP_EMBED_METHOD", str, "sweep").lower()
+    if method not in ("score", "rrf", "sweep"):
+        print(f"flock-mcp embeddings: unknown fusion method {method!r}, using 'sweep'", file=sys.stderr); method = "sweep"
+    w = pick("weight", "FLOCK_MCP_EMBED_WEIGHT", float, 0.7)
+    if method == "score" and not 0.0 <= w <= 1.0:
+        print(f"flock-mcp embeddings: score weight {w} outside 0..1, clamped", file=sys.stderr); w = min(1.0, max(0.0, w))
+    return Fusion(weight=w,
                   rrf_k=pick("rrf_k", "FLOCK_MCP_EMBED_RRF_K", int, 60),
-                  pool=pick("pool", "FLOCK_MCP_EMBED_POOL", int, 20))
+                  pool=pick("pool", "FLOCK_MCP_EMBED_POOL", int, 20), method=method)
 
 def load_embedder(cfg: dict | None):
     """[embeddings] table of the server config (or FLOCK_MCP_EMBED_DIR) -> embedder or None. Never raises:

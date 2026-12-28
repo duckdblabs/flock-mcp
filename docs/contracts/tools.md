@@ -30,29 +30,35 @@ add(collection, source, description?)
 ### search
 One collection per call; a question spanning two collections is two calls (different owners,
 different trackers). Returns
-`hits[ref, title, heading, snippet, score, coverage, kind, owner, last_verified]`,
+`hits[ref, title, heading, snippet, kind, owner, last_verified]`,
 `index` (the collection's commit), `offset`, `limit`, `total`,
 `next_offset` (null when exhausted). `limit` is capped at 50.
 
-Ordering is total: `score DESC, path, position`, so pages are stable while the index is. Paging
-is **best effort**: the index may be rebuilt in the background between two pages, and the server
-does not error on that. An agent that cares compares `index` across pages and restarts; most
-will not care.
+Ordering without an embedding model is total: `score DESC, path, position`, so pages are stable while
+the index is; with one it is the sweep order below, still deterministic for a given index.
 
 There is no hit-or-miss verdict (dropped 2026-12-28: BM25 scores grow with query length, so a
-fixed floor called a third of real searches misses, many of them wrong). `score` and `coverage`
-are hints; the agent judges the hits and calls `report` when they did not answer.
+fixed floor called a third of real searches misses, many of them wrong) and, since the same day, **no
+per-hit numbers at all**: `score`, `coverage` and the embedding values are computed and logged but not
+returned. Agents read the top snippets and believe the first one; a number next to it only deepens that.
+The order is the server's judgement, the agent's job is to read every snippet and call `report` when
+none answers.
 
-**Embedding rerank (spike, `docs/design/2026-12-28-embeddings.md`; optional).** When the server
-has a local embedding model and the index was built with the same one, the first `pool` (default
-20) BM25 candidates are reordered by reciprocal rank fusion of the BM25 rank and the cosine rank;
-candidates past the pool keep BM25 order. The lexical candidate set is the source of truth: the
-reranker never adds or removes a hit and `total` is unchanged. Hits then also carry `similarity`
-(cosine) and, inside the pool, `fused`; `score` stays BM25. The ordering is still total:
-`fused DESC, path, position` within the pool, then `score DESC, path, position`. Embeddings are
-bit-stable on one machine but not across machines, so a reranker may flip near-ties and nothing
-may depend on the order being identical across machines. Without a model, or with a model that
-differs from the index's, search is plain BM25, exactly as above.
+**Hybrid search (`docs/design/2026-12-28-embeddings.md`; optional).** When the server has a local
+embedding model and the index was built with the same one, two candidate lists are taken: the top
+`pool` (default 20) BM25 hits and the top `pool` sections by cosine similarity over every embedded
+section. Internally each candidate gets `lexical` (BM25 over the larger of the query's best BM25 score
+and its ideal score, the sum of its terms' IDFs: 1 = best hit of a covered question, low for every hit
+of a question the collection lacks, 0 outside the BM25 top-pool) and `cosine` (0..1, every section).
+The returned order is the **sweep** (default): first the best candidate under
+`0.7 * lexical + 0.3 * cosine`, then the best pure-lexical candidate not yet taken, then the best
+pure-cosine candidate not yet taken, then the rest of the union in the 0.7 / 0.3 order, then remaining
+BM25 hits in BM25 order. The first hit is the balanced judgement; the next two hedge it from each side. Methods `score` (that
+convex order alone) and `rrf` (reciprocal ranks) exist for the eval harness. A section with no lexical
+match can surface when the vector agrees strongly. `total` is the lexical match count plus the
+cosine-only sections the fusion added. Embeddings are bit-stable on one machine but not across machines, so
+near-ties may flip and nothing may depend on the order being identical across machines. Without a
+model, or with a model that differs from the index's, search is plain BM25, exactly as above.
 
 ### report
 `target = <collection>` is a gap with no anchor (goes to the collection lead).
@@ -77,7 +83,7 @@ There is no path or prefix addressing. Directories are a repo convention for hum
 the interface knows ids.
 
 ### explore_collections
-The list: `[{alias, source, description, local_description, visibility, index, synced}]`; with an embedding model loaded each record also carries `embed_model` and `fusion` `{weight, rrf_k, pool}` (null otherwise).
+The list: `[{alias, source, description, local_description, visibility, index, synced}]`; with an embedding model loaded each record also carries `embed_model` and `fusion` `{method, weight, rrf_k, pool}` (null otherwise).
 `description` is what the collection says about itself (`config.toml`), `local_description`
 what this server's config or `add` said about it. No per-collection filter: `explore(alias)`
 is the per-collection view and carries the same record.

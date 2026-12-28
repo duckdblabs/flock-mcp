@@ -1,4 +1,4 @@
-"""Measure BM25 alone vs BM25 + embedding rerank on the logged questions (docs/design/2026-12-28-embeddings.md).
+"""Measure BM25 alone vs hybrid (BM25 ∪ cosine, reciprocal rank fusion) on the logged questions (docs/design/2026-12-28-embeddings.md).
 
   FLOCK_MCP_EMBED_DIR=~/.cache/flock-mcp/models/bge-small-en-v1.5 \\
   python scripts/embed_eval.py <collection-path> [--index out.duckdb] [--log ~/.local/state/flock-mcp/log] \\
@@ -26,13 +26,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("collection"); ap.add_argument("--index", default="/tmp/flock-embed-eval.duckdb")
     ap.add_argument("--log", default=os.path.expanduser("~/.local/state/flock-mcp/log"))
-    ap.add_argument("--weight", type=float, default=0.5); ap.add_argument("--rrf-k", type=int, default=60); ap.add_argument("--pool", type=int, default=20)
+    ap.add_argument("--weight", type=float, default=0.7); ap.add_argument("--rrf-k", type=int, default=60); ap.add_argument("--pool", type=int, default=20); ap.add_argument("--method", default="sweep", choices=["sweep", "score", "rrf"])
     ap.add_argument("--examples", type=int, default=15); ap.add_argument("--json"); ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
     emb = E.load_embedder(None)
     if emb is None:
         sys.exit("no embedder: set FLOCK_MCP_EMBED_DIR (onnx model dir)")
-    fusion = E.Fusion(weight=a.weight, rrf_k=a.rrf_k, pool=a.pool)
+    fusion = E.Fusion(weight=a.weight, rrf_k=a.rrf_k, pool=a.pool, method=a.method)
     idx = Path(a.index)
     t = time.time(); r0 = build(a.collection, idx, strict=False); t0 = time.time() - t; size0 = idx.stat().st_size
     t = time.time(); r1 = build(a.collection, idx, strict=False, embedder=emb); t1 = time.time() - t; size1 = idx.stat().st_size
@@ -56,7 +56,7 @@ def main():
                      "after": label(h[0]), "after_similarity": h[0]["similarity"],
                      "after_bm25_rank": next((i + 1 for i, x in enumerate(Q.search(con, q, limit=fusion.pool)) if x["sid"] == h[0]["sid"]), None)})
     n = len(rows)
-    print(f"fusion weight={fusion.weight} k={fusion.rrf_k} pool={fusion.pool}: top-1 changed {f1}/{n} ({f1/n:.0%}), "
+    print(f"fusion method={fusion.method} weight={fusion.weight} k={fusion.rrf_k} pool={fusion.pool}: top-1 changed {f1}/{n} ({f1/n:.0%}), "
           f"top-1 file changed {ff}/{n}, top-3 set changed {f3}/{n}")
     random.seed(a.seed)
     flips = [r for r in rows if r["changed_top1"]]

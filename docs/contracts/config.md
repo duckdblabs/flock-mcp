@@ -62,21 +62,22 @@ alias = "team-kb"
 path  = "~/src/your-team-knowledge"
 ```
 
-Optional embedding rerank (spike, `docs/design/2026-12-28-embeddings.md`): one model per server,
+Optional hybrid search (`docs/design/2026-12-28-embeddings.md`): one model per server,
 local files only, nothing downloaded at serve time; absent model or dependency = plain BM25.
 
 ```toml
 [embeddings]
 backend   = "onnx"                                           # onnx | model2vec | none (default)
 model_dir = "~/.cache/flock-mcp/models/bge-small-en-v1.5"    # tokenizer.json, config.json, *.onnx
-weight = 0.5      # cosine rank weight vs the BM25 rank in the fusion
+method = "sweep" # sweep: best at w, best BM25, best cosine, then score order | score: w * lexical + (1-w) * cosine | rrf
+weight = 0.7      # score: BM25 share in 0..1 (1 = pure BM25, 0 = pure cosine); rrf: cosine term weight
 rrf_k  = 60
-pool   = 20       # BM25 candidates the reranker may reorder
+pool   = 20       # candidates from each list (BM25 top-pool, cosine top-pool over all sections)
 ```
 
 `FLOCK_MCP_EMBED_DIR=<model_dir>` is the environment form (backend `onnx`, or `FLOCK_MCP_EMBED_BACKEND`);
-`FLOCK_MCP_EMBED_WEIGHT`, `FLOCK_MCP_EMBED_POOL`, `FLOCK_MCP_EMBED_RRF_K` override the fusion knobs per
-process. The active model and knobs show up in `explore_collections()` as `embed_model` and `fusion`.
+`FLOCK_MCP_EMBED_METHOD`, `FLOCK_MCP_EMBED_WEIGHT`, `FLOCK_MCP_EMBED_POOL`, `FLOCK_MCP_EMBED_RRF_K` override the fusion knobs per
+process. The active model and knobs show up in `explore_collections()` as `embed_model` and `fusion` `{method, weight, rrf_k, pool}`.
 The index records `embed_model`; an index built with another model (or none) is rebuilt on load.
 
 `[[bases]]` entries are still read (alias = the base's `name`). `[base].description` in the

@@ -22,14 +22,15 @@ path = "~/src/your-team-knowledge"          # a private collection you can read;
 enabled = false
 
 # [embeddings]
-# Optional rerank of the BM25 candidates by a local embedding model (docs/design/2026-12-28-embeddings.md).
+# Optional hybrid search: BM25 top-pool fused with cosine top-pool over all sections (docs/design/2026-12-28-embeddings.md).
 # Needs `flock-mcp[onnx]` and a model directory that got here by install-time fetch or image bake; nothing is
 # downloaded while serving. Missing model or dependency = plain BM25.
 # backend   = "onnx"            # onnx | model2vec | none
 # model_dir = "~/.cache/flock-mcp/models/bge-small-en-v1.5"
-# weight = 0.5                  # cosine rank weight vs the BM25 rank
+# method = "sweep"            # sweep: best at w, best BM25, best cosine, then score order | score | rrf
+# weight = 0.7                  # score: BM25 share in 0..1 (1 = pure BM25, 0 = pure cosine)
 # rrf_k  = 60
-# pool   = 20                   # BM25 candidates the reranker may reorder
+# pool   = 20                   # candidates from EACH list; outside a list = 0 points from it
 
 [log]
 # rows stay on this machine. `flock-mcp gaps` and `search("log", ...)` read them.
