@@ -1,10 +1,9 @@
 """flock-mcp serve: MCP server over one or more collections, stdio. Contract: docs/contracts/tools.md.
 
-  flock-mcp serve [--collection ALIAS=SOURCE ...] [--scope PREFIX]
+  flock-mcp serve [--collection ALIAS=SOURCE ...]
   flock-mcp --collection example=./example                           (serve is the default)
 
-Tools: search, report, explore, explore_collections, sync, add. The v1 names (search_memories,
-get_memory, log_miss, list_gaps) remain for one release as deprecated shims.
+Tools: search, report, explore, explore_collections, sync, add.
 """
 import argparse, re, sys, threading, time, uuid
 from mcp.server.mcpserver import MCPServer, Context
@@ -26,7 +25,7 @@ def parse_target(target: str) -> tuple[str, str]:
         raise ValueError(f"{target!r}: targets are <collection>/<id>; paths and prefixes are not addressable")
     return alias, (rest or ROOT)
 
-def build_server(specs, default_scope=None, ready_wait: float = 5.0) -> MCPServer:
+def build_server(specs, ready_wait: float = 5.0) -> MCPServer:
     # Collections load in the background: cloning, pulling and (re)indexing can take a minute on a first start
     # and MCP clients drop a server that does not answer `initialize` within seconds. Tool calls wait for the
     # load; if it failed, every tool returns that error instead of the server dying.
@@ -312,73 +311,6 @@ def build_server(specs, default_scope=None, ready_wait: float = 5.0) -> MCPServe
         reg[c.alias] = c
         return c.record()
 
-    # ---- v1 shims (deprecated, one release) -----------------------------------------------------
-
-    def _dep(name):
-        return f"DEPRECATED ({name}): use the v2 tools; see docs/contracts/tools.md"
-
-    @server.tool(description="DEPRECATED, use search(collection, query). Searches every bound collection.")
-    @_safe
-    def search_memories(query: str, base: str | None = None, prefix: str | None = None, kind: str | None = None,
-                        scope: str | None = None, limit: int = 8, ctx: Context = None) -> dict:
-        targets = [_col(base)] if base else list(reg.values())
-        hits = []
-        for c in targets:
-            for h in Q.search(c.con, query, prefix=prefix, kind=kind, caller_scope=scope or default_scope, limit=limit):
-                h["base"] = c.alias; h["cite"] = h["file_id"] if not h["position"] else h["sid"]
-                h["ref"] = f"{c.alias}/{h['cite']}"
-                h["last_verified"] = str(h["last_verified"]) if h["last_verified"] else None
-                hits.append(h)
-        hits.sort(key=lambda h: (-h["score"], h["base"], h["path"], h["position"])); hits = hits[:limit]
-        top = hits[0] if hits else None
-        _row(top["base"] if top else (base or (targets[0].alias if targets else "none")), ctx, tool="search_memories", question=query,
-             prefix=prefix, hits=len(hits), top_score=(top["score"] * top["coverage"]) if top else None, top_id=top["cite"] if top else None)
-        return {"hits": hits, "bases_searched": [c.alias for c in targets], "deprecated": _dep("search_memories")}
-
-    @server.tool(description="DEPRECATED, use explore(<collection>/<id>).")
-    @_safe
-    def get_memory(id_or_path: str, base: str | None = None, ctx: Context = None) -> dict:
-        for c in ([_col(base)] if base else list(reg.values())):
-            r = Q.resolve(c.con, id_or_path)
-            if r is None:
-                row = c.con.execute("SELECT id FROM files WHERE path = ?", [id_or_path.removeprefix(idmod.ITEMS_DIR + "/")]).fetchone()
-                r = Q.resolve(c.con, row[0]) if row else None
-            if r:
-                out = explore(f"{c.alias}/{r['id']}", ctx)
-                return {**out, "base": c.alias, "deprecated": _dep("get_memory")}
-        return {"error": f"{id_or_path!r} not found"}
-
-    @server.tool(description="DEPRECATED, use report(<collection>[/<id>], question, ...).")
-    @_safe
-    def log_miss(question: str, where_looked: str = "", partial_answer: str = "", area: str = "",
-                 base: str | None = None, ctx: Context = None) -> dict:
-        if base is None:
-            best, best_s = None, -1.0
-            for c in reg.values():
-                hs = Q.search(c.con, question, limit=1)
-                s = hs[0]["score"] if hs else 0.0
-                if s > best_s:
-                    best, best_s = c, s
-            if best is None or (best.visibility == "public" and best_s <= 0):
-                return {"error": "cannot pick a collection for this miss; use report(<collection>, ...)", "collections": sorted(reg)}
-            c = best
-        else:
-            c = _col(base)
-        out = _report(c, question, where_looked, partial_answer, area or None, None, None, ctx)
-        return {**out, "deprecated": _dep("log_miss")}
-
-    @server.tool(description="DEPRECATED: open 'undocumented' issues sorted by how often they were asked.")
-    @_safe
-    def list_gaps(base: str | None = None, limit: int = 20, ctx: Context = None) -> list[dict]:
-        out = []
-        for c in ([_col(base)] if base else list(reg.values())):
-            if not c.repo:
-                continue
-            for i in T.open_gaps(c.repo, limit):
-                out.append({"collection": c.alias, "number": i["number"], "title": i["title"], "asked": i["asked"],
-                            "assignees": [a.get("login") for a in i.get("assignees", [])], "url": i.get("url")})
-        return sorted(out, key=lambda i: -i["asked"])[:limit]
-
     # ---- background: pull and rebuild pull/both collections, flush push ones ----------------------
     def _loop():
         READY.wait()
@@ -401,10 +333,9 @@ def run(argv=None):
     ap.add_argument("--collection", action="append", metavar="ALIAS=SOURCE",
                     help="path, owner/repo or git URL, optionally prefixed with an alias; repeatable. Default: config file")
     ap.add_argument("--base", action="append", help="deprecated spelling of --collection (alias = the base's name)")
-    ap.add_argument("--scope", help="default caller scope for the deprecated search_memories ranking")
     a = ap.parse_args(argv)
     specs = (a.collection or []) + (a.base or [])
-    build_server(specs or None, a.scope).run("stdio")
+    build_server(specs or None).run("stdio")
 
 if __name__ == "__main__":
     run()

@@ -153,10 +153,12 @@ description = "an example collection; not created yet"
 ```
 
 ## Migration
-`search_memories`, `get_memory`, `log_miss`, `list_gaps` stay for one release as deprecated
-shims that log a `deprecated` row. `list_gaps` has no v2 successor: `report` dedupes
-server-side, humans have `km gaps` and the tracker. The `knowledge://boot` and
-`knowledge://bases` resources are removed (nothing reads resources); their content is
+The v1 tools `search_memories`, `get_memory`, `log_miss`, `list_gaps` were removed on
+2026-12-28 after one release as deprecated shims; their successors are `search(collection, …)`,
+`explore(<collection>/<id>)` and `report(<collection>[/<id>], …)`. `list_gaps` has no successor:
+`report` dedupes server-side, humans have `flock-mcp gaps` and the tracker. Question-log rows
+written before that date still carry the v1 tool names and the log readers accept both. The
+`knowledge://boot` and `knowledge://bases` resources are gone as well; their content is
 `explore(alias)` and `explore_collections()`. `--base` is accepted as `--collection` with the
 alias defaulting to `[base].name`.
 
@@ -174,7 +176,7 @@ different owners and trackers.
 - Direction on collections: one `sync`, one `add`, one list; the gaps queue is just pending push
   items, and "what did I ask before" falls out of `search` over the log.
 - Explicit collection everywhere: kills min-over-bases thresholds, cross-base merge tiebreaks,
-  one `index` per result, and the routing guess in `log_miss`.
+  one `index` per result, and the routing guess the v1 `log_miss` had to make.
 - `collection` over `base`/`kb`/`space`/`world`/`plane`: the parameter name is the only
   documentation an agent reliably reads; it must be dull and unambiguous, and generic enough
   for a backlog or an issue mirror. `base` reads as merge base; `repo` and `source` are taken.
