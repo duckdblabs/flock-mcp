@@ -64,6 +64,9 @@ path  = "~/src/your-team-knowledge"
 
 Optional hybrid search (`docs/design/2026-12-28-embeddings.md`): one model per server,
 local files only, nothing downloaded at serve time; absent model or dependency = plain BM25.
+`flock-mcp model fetch` installs the default model (bge-small-en-v1.5, pinned by sha256) under
+`~/.cache/flock-mcp/models/`; once there it is used with NO `[embeddings]` table. The table is for
+another model or other knobs:
 
 ```toml
 [embeddings]

@@ -108,9 +108,13 @@ flock-mcp gaps file 1 --path .
 
 # 6. publish: reports now become issues in the repo, sync picks up merged PRs, discover finds it
 gh repo create your-org/example-knowledge --private --source . --push
-claude mcp add --scope user knowledge -- uvx --from git+https://github.com/duckdblabs/flock-mcp \
+claude mcp add --scope user knowledge -- uvx --from "flock-mcp[onnx] @ git+https://github.com/duckdblabs/flock-mcp" \
     flock-mcp --collection example=your-org/example-knowledge
 flock-mcp discover your-org
+
+# 7. optional, once per machine: the embedding model for hybrid search (64 MB, MIT, verified by sha256;
+#    the server never downloads anything itself). Present = used, absent = BM25 only, same output either way.
+uvx --from "flock-mcp[onnx] @ git+https://github.com/duckdblabs/flock-mcp" flock-mcp model fetch
 ```
 
 Inside the agent the loop is: `search` first, `explore(ref)` for the full text, cite `[578v3]`, and when
