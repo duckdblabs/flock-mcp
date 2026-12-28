@@ -21,7 +21,9 @@ def sh(*args, env=None):
 async def main():
     work = Path(tempfile.mkdtemp(prefix="flock-walk-")); col = work / "example-knowledge"
     state = work / "state"; env = {"FLOCK_MCP_LOG_DIR": str(state / "log"), "FLOCK_MCP_DRY_RUN": "1",
-                                   "HOME": str(work)}   # HOME: the cache and config of this run stay in the temp dir
+                                   "HOME": str(work),   # HOME: the cache and config of this run stay in the temp dir
+                                   "FLOCK_MCP_NO_FETCH": "1"}   # offline: no background model fetch, so search is BM25-only
+                                                                # and the miss below deterministically returns nothing
     # 1. create
     out = sh("init", str(col), "--name", "example", "--repo", "your-org/example-knowledge",
              "--description", "an example collection", "--lead", "@you", env=env)

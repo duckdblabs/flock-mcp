@@ -183,10 +183,15 @@ def _clone_or_pull(src: str, cache: Path, refresh_minutes: int) -> Path:
     stamp = dst / ".flock-mcp-synced"
     if not dst.exists():
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if SHORT_RE.match(src):
-            subprocess.run(["gh", "repo", "clone", src, str(dst), "--", "--depth", "1", "-q"], check=True, capture_output=True, text=True)
-        else:
-            subprocess.run(["git", "clone", "-q", "--depth", "1", src, str(dst)], check=True, capture_output=True, text=True)
+        try:
+            if SHORT_RE.match(src):
+                subprocess.run(["gh", "repo", "clone", src, str(dst), "--", "--depth", "1", "-q"], check=True, capture_output=True, text=True)
+            else:
+                subprocess.run(["git", "clone", "-q", "--depth", "1", src, str(dst)], check=True, capture_output=True, text=True)
+        except FileNotFoundError as e:
+            # the MCP client's PATH is not the user's shell PATH: say what is missing instead of a traceback
+            raise RuntimeError(f"{src}: cannot clone, `{e.filename}` is not on PATH ({os.environ.get('PATH', '')}); "
+                               "install the GitHub CLI and git, run `gh auth login`, and make sure the MCP client sees them") from None
         stamp.touch()
     elif not stamp.exists() or time.time() - stamp.stat().st_mtime > refresh_minutes * 60:
         subprocess.run(["git", "-C", str(dst), "pull", "-q", "--ff-only"], check=False, capture_output=True)
