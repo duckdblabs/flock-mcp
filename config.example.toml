@@ -23,7 +23,7 @@ enabled = false
 
 # [embeddings]
 # Optional hybrid search: BM25 top-pool fused with cosine top-pool over all sections (docs/design/2026-12-28-embeddings.md).
-# Needs `flock-mcp[onnx]` and a model directory that got here by install-time fetch or image bake; nothing is
+# Needs a model directory that got here by install-time fetch or image bake; nothing is
 # downloaded while serving. Missing model or dependency = plain BM25.
 # backend   = "onnx"            # onnx | model2vec | none
 # model_dir = "~/.cache/flock-mcp/models/bge-small-en-v1.5"

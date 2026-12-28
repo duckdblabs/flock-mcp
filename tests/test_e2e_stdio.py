@@ -32,7 +32,10 @@ async def main(base):
         assert [h["ref"] for h in r2["hits"]] == refs[1:3], (refs, [h["ref"] for h in r2["hits"]])
         assert r2["next_offset"] in (3, None)
         m = val(await c.call_tool("search", {"collection": "kb", "query": "zzzqqq xqzvvk gibberishqq"}))
-        assert m["hits"] == [] and m["total"] == 0, m
+        # BM25 has nothing for gibberish; with a model installed the cosine leg still proposes neighbours (by design,
+        # reading more is cheap), so only the shape is fixed here: no numbers, no is_miss, total consistent
+        assert "is_miss" not in m and m["total"] >= len(m["hits"]), m
+        assert not any({"score", "fused", "similarity"} & set(h) for h in m["hits"]), m["hits"]
         u = val(await c.call_tool("search", {"collection": "nope", "query": "x"}))
         assert "unknown collection" in u["error"], u
         # explore: file, section, root, collections

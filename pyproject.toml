@@ -2,12 +2,15 @@
 name = "flock-mcp"
 version = "0.1.0"
 description = "Markdown memories → DuckDB index → MCP tools; misses → owned GitHub issues."
-requires-python = ">=3.11"
-dependencies = ["mcp>=2.0", "duckdb>=1.2", "pyyaml"]
+# <3.15: onnxruntime publishes wheels up to cp314; the bound makes uv/pipx pick an interpreter that has one
+requires-python = ">=3.11,<3.15"
+# hybrid search (BM25 + bge-small embeddings) is the default, so the embedding runtime is a core dependency;
+# [embeddings] backend = "none" in the config keeps a server BM25-only
+dependencies = ["mcp>=2.0", "duckdb>=1.2", "pyyaml", "onnxruntime>=1.20", "tokenizers>=0.20,<1", "numpy"]
 
 [project.optional-dependencies]
-# embedding reranker backends (docs/design/2026-12-28-embeddings.md); none is required, search is BM25 without them
-onnx      = ["onnxruntime>=1.20", "tokenizers>=0.20,<1", "numpy"]   # bge-small / MiniLM from a local model dir
+# other embedding backends (docs/design/2026-12-28-embeddings.md); onnx is in the core dependencies
+onnx      = []                                                   # kept so `flock-mcp[onnx]` install lines still resolve
 model2vec = ["model2vec>=0.5"]                                   # potion-* static embeddings
 bedrock   = ["boto3"]                                            # Titan v2 over the network
 
