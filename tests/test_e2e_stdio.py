@@ -1,6 +1,6 @@
 """End-to-end: launch `flock-mcp --collection kb=<path>` over stdio and exercise the v2 tools plus the v1 shims.
 Run: FLOCK_MCP_DRY_RUN=1 uv run python -I tests/test_e2e_stdio.py <collection-path>"""
-import asyncio, json, os, sys, tempfile
+import asyncio, json, os, sys, tempfile, time
 from pathlib import Path
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
@@ -90,6 +90,15 @@ async def main(base):
     tools_logged = sorted({r["tool"] for r in rows})
     assert tools_logged == ["explore", "report", "search", "search_memories"], tools_logged   # log_miss logs as report
     assert all(r.get("id") for r in rows), "rows need ids"
+    # deferred load: a server whose collection cannot be cloned still answers initialize at once, and every tool
+    # call reports the load error instead of the process dying (MCP clients drop a server that is slow to initialize)
+    t0 = time.time()
+    bad = StdioServerParameters(command=exe, args=["--collection", "kb=nonexistent-owner-zz/nonexistent-repo-zz"],
+                                env={**os.environ, "FLOCK_MCP_DRY_RUN": "1", "FLOCK_MCP_LOG_DIR": logdir, "FLOCK_MCP_NO_FETCH": "1"})
+    async with Client(bad) as c2:
+        assert time.time() - t0 < 20, time.time() - t0
+        err = val(await c2.call_tool("search", {"collection": "kb", "query": "x"}))
+        assert "failed to load" in err.get("error", ""), err
     print(f"OK: {len(names)} tools, {len(rows)} log rows, client={rows[0]['client']}, alias={rows[0]['alias']}")
 
 asyncio.run(main(sys.argv[1]))
