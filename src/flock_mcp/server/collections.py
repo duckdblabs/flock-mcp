@@ -250,8 +250,17 @@ def ensure_index(path: Path, cache: Path, repo: str | None = None) -> Path:
             stale = True
     if stale:
         out.parent.mkdir(parents=True, exist_ok=True)
-        if not (repo and fetch_prebuilt_index(repo, sha, out, EMBEDDER)):
-            build(path, out, strict=False, embedder=EMBEDDER)
+        if repo and fetch_prebuilt_index(repo, sha, out, EMBEDDER):
+            return out
+        # A clone this server manages may sit behind main for up to refresh_minutes; before paying for a local
+        # build (minutes with embeddings), pull once and look for the tip's published index (seconds).
+        if repo and (path / ".flock-mcp-synced").exists():
+            subprocess.run(["git", "-C", str(path), "pull", "-q", "--ff-only"], check=False, capture_output=True)
+            (path / ".flock-mcp-synced").touch()
+            new_sha = git_sha(path)
+            if new_sha != sha and fetch_prebuilt_index(repo, new_sha, out, EMBEDDER):
+                return out
+        build(path, out, strict=False, embedder=EMBEDDER)
     return out
 
 def load_one(entry: dict, cache: Path = DEFAULT_CACHE, refresh: int = 60) -> Collection:
