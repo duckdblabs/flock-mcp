@@ -1,0 +1,41 @@
+# Reusable: a knowledge collection calls this on every push to its main branch to publish a prebuilt
+# flock-mcp index (with embeddings) as an asset on its rolling `index` release. A server at that commit
+# downloads the index instead of building it (45 s+ with embeddings). In the collection repo:
+#
+#   # .github/workflows/index.yml
+#   on: { push: { branches: [main] } }
+#   permissions: { contents: write }
+#   jobs:
+#     index: { uses: duckdblabs/flock-mcp/.github/workflows/publish-index.yml@main, secrets: inherit }
+name: publish-index
+on:
+  workflow_call:
+    inputs:
+      flock_mcp_ref:
+        description: flock-mcp git ref to install
+        type: string
+        default: main
+      model:
+        description: embedding model to fetch (flock-mcp model list); "none" for a BM25-only index
+        type: string
+        default: bge-small-en-v1.5
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: astral-sh/setup-uv@v5
+      - name: install flock-mcp
+        run: uv tool install "flock-mcp[onnx] @ git+https://github.com/duckdblabs/flock-mcp@${{ inputs.flock_mcp_ref }}"
+      - name: fetch the embedding model
+        if: ${{ inputs.model != 'none' }}
+        run: flock-mcp model fetch "${{ inputs.model }}"
+      - name: check ids
+        run: flock-mcp ids check .
+      - name: build and publish the index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: flock-mcp index publish . --repo "${{ github.repository }}"

@@ -2,6 +2,7 @@
 
     flock-mcp [serve] [--collection ALIAS=SOURCE ...]       the MCP server over stdio (default when the first arg is a flag)
     flock-mcp index build <collection-path> [--out F] [--no-strict]   build the search index (what serve does on the fly)
+    flock-mcp index publish <collection-path> [--repo O/R]    build + upload the prebuilt index to the repo's `index` release (CI)
     flock-mcp search [--collection SPEC] [--limit N] [--offset N] <question>   the server's search, from the shell
     flock-mcp gaps [--collection ALIAS] | gaps file N.. --path P | gaps drop N..   the queued reports
     flock-mcp sweep <collection-path> [--digest]              print the report clusters; the weekly digest reads this
@@ -23,7 +24,49 @@ def _usage(code=2):
     return code
 
 
+def _index_publish(argv):
+    """index publish <collection-path> [--repo O/R] [--keep N]: build the index with this machine's model (or BM25
+    only) and upload it to the collection repo's rolling `index` release as knowledge-<sha>-s<schema>-<model>.duckdb,
+    so a server at that commit downloads it instead of building (collections.ensure_index). Meant for the
+    collection's CI on every push to main (.github/workflows/publish-index.yml, workflow_call)."""
+    import subprocess, tempfile
+    a = list(argv); repo = None; keep = 10
+    if "--repo" in a:
+        i = a.index("--repo"); repo = a[i + 1]; del a[i:i + 2]
+    if "--keep" in a:
+        i = a.index("--keep"); keep = int(a[i + 1]); del a[i:i + 2]
+    base = Path(a[0] if a else ".").resolve()
+    from flock_mcp.indexer.build import build, load_base_config, git_sha
+    from flock_mcp.server import collections as C
+    cfg = load_base_config(base)
+    repo = repo or cfg["base"].get("repo")
+    if not repo:
+        print("index publish: no repo (config.toml [base].repo or --repo)", file=sys.stderr); return 2
+    C.set_embeddings(None)                         # a fetched default model is used, as the server does
+    sha = git_sha(base)
+    name = C.index_asset_name(sha, C.EMBEDDER)
+    out = Path(tempfile.mkdtemp(prefix="flock-index-")) / name
+    build(base, out, strict=True, embedder=C.EMBEDDER)
+    gh = lambda *args: subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+    try:
+        gh("release", "view", C.INDEX_RELEASE, "-R", repo)
+    except subprocess.CalledProcessError:
+        gh("release", "create", C.INDEX_RELEASE, "-R", repo, "--prerelease", "--title", "Prebuilt search indexes",
+           "--notes", "Rolling release: one prebuilt flock-mcp index per commit on main, named knowledge-<sha>-s<schema>-<model>.duckdb. "
+                      "A server at that commit downloads it instead of building. Not a release of the knowledge itself.")
+    gh("release", "upload", C.INDEX_RELEASE, "-R", repo, str(out), "--clobber")
+    import json
+    assets = json.loads(gh("release", "view", C.INDEX_RELEASE, "-R", repo, "--json", "assets"))["assets"]
+    assets.sort(key=lambda x: x.get("createdAt") or x.get("updatedAt") or "", reverse=True)
+    for old in assets[keep:]:
+        gh("release", "delete-asset", C.INDEX_RELEASE, old["name"], "-R", repo, "-y")
+    print(f"published {name} to {repo} release {C.INDEX_RELEASE} ({out.stat().st_size // 1024} KB; {len(assets[:keep])} kept)")
+    return 0
+
+
 def _index(argv):
+    if argv and argv[0] == "publish":
+        return _index_publish(argv[1:])
     if not argv or argv[0] != "build":
         return _usage()
     a = argv[1:]

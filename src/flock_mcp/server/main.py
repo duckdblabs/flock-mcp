@@ -59,6 +59,7 @@ def build_server(specs, default_scope=None) -> MCPServer:
             return "unknown"
 
     def _col(alias: str) -> C.Collection:
+        C.apply_pending(list(reg.values()))     # a background model fetch finished: switch to hybrid search now
         if alias not in reg:
             raise ValueError(f"unknown collection {alias!r}; bound: {sorted(reg) + [logc.alias]}")
         return reg[alias]
