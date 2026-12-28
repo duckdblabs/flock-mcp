@@ -23,6 +23,7 @@ async def main(base):
         assert names == V2 | V1, names
         # search: one collection, refs, paging fields, total order
         r = val(await c.call_tool("search", {"collection": "kb", "query": "credential chain profile lookup", "limit": 3}))
+        assert r["hits"] and not ({"score", "coverage", "lexical", "similarity", "fused", "picked_at"} & set(r["hits"][0])), r["hits"][0].keys()
         assert r["collection"] == "kb" and r["hits"] and "is_miss" not in r, r
         refs = [h["ref"] for h in r["hits"]]
         assert all(x.startswith("kb/") for x in refs) and "kb/fk4z1" in refs, refs

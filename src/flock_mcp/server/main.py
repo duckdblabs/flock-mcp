@@ -80,10 +80,14 @@ def build_server(specs, default_scope=None) -> MCPServer:
     def _refs(alias, text):
         return LINK_RE.sub(lambda m: f"[[{alias}/{m.group(1)}]]", text or "")
 
+    NUMERIC = ("score", "coverage", "lexical", "similarity", "fused", "picked_at")
+
     def _hit(c, h):
+        """Shape a hit for the agent: a ref and the text, no numbers. The order already encodes the server's
+        judgement; a per-hit score invites over-trust in the top one (decided 2026-12-28, docs/contracts/tools.md)."""
         h["ref"] = f"{c.alias}/{h['file_id'] if not h['position'] else h['sid']}"
         h["last_verified"] = str(h["last_verified"]) if h["last_verified"] else None
-        for k in ("file_id", "sid", "scope"):
+        for k in ("file_id", "sid", "scope", *NUMERIC):
             h.pop(k, None)
         return h
 
@@ -91,8 +95,11 @@ def build_server(specs, default_scope=None) -> MCPServer:
 
     @server.tool(description="Search one collection of curated team knowledge (internals, design decisions, conventions, "
                              "gotchas, build/test recipes, history). Use before grep or reading code for any 'what is / how "
-                             "does / why / where / how do I' question. Returns ranked sections, each with a ref "
-                             "<collection>/<id> for explore, plus index (the collection's commit), total and "
+                             "does / why / where / how do I' question. Returns up to `limit` sections (default 8) in the server's "
+                             "order of likely relevance: the best overall match first, then the best match on wording alone, then "
+                             "the best match on meaning alone, then the rest overall. No scores are returned on purpose: read "
+                             "every snippet and judge each on its text; the order is a hint, not a verdict. Each hit has a ref "
+                             "<collection>/<id> for explore; the page carries index (the collection's commit), total and "
                              "next_offset for paging (best effort: a background sync may shift pages). `kind` narrows by "
                              "memory kind. Searching `log` searches this machine's own question log.")
     @_safe
@@ -105,11 +112,12 @@ def build_server(specs, default_scope=None) -> MCPServer:
                 h["ref"] = f"{logc.alias}/{h.pop('rid')}"
             return {**page, "collection": logc.alias, "index": None}
         c = _col(collection)
-        page = Q.search_page(c.con, query, kind=kind, limit=limit, offset=offset)
-        hits = [_hit(c, h) for h in page["hits"]]
-        top = hits[0] if hits else None
+        page = Q.search_page(c.con, query, kind=kind, limit=limit, offset=offset, embedder=C.EMBEDDER, fusion=C.FUSION)
+        raw = page["hits"]
+        top_score = (raw[0]["score"] * raw[0]["coverage"]) if raw and raw[0].get("score") is not None else None   # log only
+        hits = [_hit(c, h) for h in raw]
         _row(c.alias, ctx, tool="search", question=query, prefix=kind, hits=len(hits),
-             top_score=(top["score"] * top["coverage"]) if top else None, top_id=top["ref"].split("/")[1] if top else None)
+             top_score=top_score, top_id=hits[0]["ref"].split("/")[1] if hits else None)
         return {"collection": c.alias, "hits": hits, "index": c.sha(), "offset": offset, "limit": limit, "total": page["total"], "next_offset": page["next_offset"]}
 
     def _report(c, question, where_looked, partial_answer, area, memory, owner, ctx) -> dict:

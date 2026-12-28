@@ -10,11 +10,18 @@ import json, os, re, subprocess, time, tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from ..indexer.build import build, load_base_config, load_profile, git_sha
-from ..indexer import query as Q
+from ..indexer import query as Q, embed as E
 from .. import log as L, ids as idmod
 
 DEFAULT_CONFIG = Path(os.environ.get("FLOCK_MCP_CONFIG", "~/.config/flock-mcp/config.toml")).expanduser()
 DEFAULT_CACHE = Path("~/.cache/flock-mcp").expanduser()
+EMBEDDER = None                 # one per server, from [embeddings] in the config or FLOCK_MCP_EMBED_DIR; None = BM25 only
+FUSION = E.Fusion()
+
+def set_embeddings(cfg: dict | None):
+    global EMBEDDER, FUSION
+    EMBEDDER = E.load_embedder(cfg)
+    FUSION = E.fusion_from_config(cfg)
 PENDING_DIR = L.LOCAL_DIR.parent / "pending"       # spool of reports that could not reach the tracker yet
 ALIAS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 SHORT_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
@@ -65,7 +72,9 @@ class Collection:
                 "description": self.description, "local_description": self.local_description,
                 "visibility": self.visibility, "profile": self.profile, "direction": self.direction,
                 "index": st.get("knowledge_sha"), "built_at": st.get("built_at"), "files": int(st.get("n_files", 0) or 0),
-                "pending": self.pending(), "gaps_mode": self.gaps_mode, "tracker": self.repo}
+                "pending": self.pending(), "gaps_mode": self.gaps_mode, "tracker": self.repo,
+                "embed_model": st.get("embed_model") if EMBEDDER is not None else None,
+                "fusion": {"method": FUSION.method, "weight": FUSION.weight, "rrf_k": FUSION.rrf_k, "pool": FUSION.pool} if EMBEDDER is not None else None}
 
 
 class LogCollection:
@@ -146,11 +155,13 @@ def ensure_index(path: Path, cache: Path) -> Path:
     stale = True
     if out.exists():
         try:
-            con = Q.connect(str(out)); stale = Q.stats(con).get("knowledge_sha") != sha; con.close()
+            con = Q.connect(str(out)); st = Q.stats(con); con.close()
+            # stale when the commit moved, or when the index's embeddings are not from this server's model
+            stale = st.get("knowledge_sha") != sha or (EMBEDDER is not None and st.get("embed_model") != EMBEDDER.name)
         except Exception:
             stale = True
     if stale:
-        build(path, out, strict=False)
+        build(path, out, strict=False, embedder=EMBEDDER)
     return out
 
 def load_one(entry: dict, cache: Path = DEFAULT_CACHE, refresh: int = 60) -> Collection:
@@ -190,7 +201,7 @@ def load_one(entry: dict, cache: Path = DEFAULT_CACHE, refresh: int = 60) -> Col
 def load_collections(specs: list[str] | None = None, config_path: Path = DEFAULT_CONFIG) -> tuple[list[Collection], LogCollection]:
     """From --collection specs, else the config file. Any failure raises: a collection that cannot be
     loaded is a failure, not a degraded state."""
-    cache, refresh, log_src, log_desc = DEFAULT_CACHE, 60, None, None
+    cache, refresh, log_src, log_desc, emb = DEFAULT_CACHE, 60, None, None, None
     if specs:
         entries = [parse_spec(s) for s in specs]
     elif config_path.exists():
@@ -199,8 +210,10 @@ def load_collections(specs: list[str] | None = None, config_path: Path = DEFAULT
         refresh = int(cfg.get("refresh_minutes", 60))
         log_src = cfg.get("log", {}).get("push") or cfg.get("log", {}).get("source")
         log_desc = cfg.get("log", {}).get("description")
+        emb = cfg.get("embeddings")
     else:
         raise SystemExit(f"no --collection given and no config at {config_path}")
+    set_embeddings(emb)          # also honours FLOCK_MCP_EMBED_DIR with --collection specs
     cols: list[Collection] = []
     for e in entries:
         c = load_one(e, cache, refresh)
