@@ -26,9 +26,27 @@ def parse_target(target: str) -> tuple[str, str]:
         raise ValueError(f"{target!r}: targets are <collection>/<id>; paths and prefixes are not addressable")
     return alias, (rest or ROOT)
 
-def build_server(specs, default_scope=None) -> MCPServer:
-    cols, logc = C.load_collections(specs)
-    reg: dict[str, C.Collection] = {c.alias: c for c in cols}
+def build_server(specs, default_scope=None, ready_wait: float = 5.0) -> MCPServer:
+    # Collections load in the background: cloning, pulling and (re)indexing can take a minute on a first start
+    # and MCP clients drop a server that does not answer `initialize` within seconds. Tool calls wait for the
+    # load; if it failed, every tool returns that error instead of the server dying.
+    reg: dict[str, C.Collection] = {}
+    logc: C.LogCollection = C.LogCollection()
+    READY = threading.Event()
+    load_error: list[str] = []
+
+    def _load():
+        nonlocal logc
+        try:
+            cols, lc = C.load_collections(specs)
+            reg.update({c.alias: c for c in cols}); logc = lc
+        except Exception as e:
+            load_error.append(f"{type(e).__name__}: {e}")
+            print(f"flock-mcp: collections failed to load: {e}", file=sys.stderr)
+        finally:
+            READY.set()
+    threading.Thread(target=_load, name="flock-mcp-load", daemon=True).start()
+    READY.wait(ready_wait)             # a warm start is done by now and the instructions can list the collections
     session = uuid.uuid4().hex[:8]
     alias_user = T.whoami()
     opened_this_session: set = set()
@@ -41,11 +59,14 @@ def build_server(specs, default_scope=None) -> MCPServer:
                  "explore for the full text, cite the bare id like [k7qxm] in prose. Judge the hits yourself (score and "
                  "coverage are hints, not a verdict): when they do not answer the question, answer from the code, then call "
                  "report once on that collection with your partial answer so the gap gets documented. "
-                 "explore(<collection>) is a collection's front door; explore_collections() lists what is bound.",
-                 "Collections bound in this server:"]
-        for c in list(reg.values()) + [logc]:
-            d = c.local_description or c.description or ""
-            lines.append(f"- `{c.alias}` ({c.direction}): {d}")
+                 "explore(<collection>) is a collection's front door; explore_collections() lists what is bound."]
+        if READY.is_set() and not load_error:
+            lines.append("Collections bound in this server:")
+            for c in list(reg.values()) + [logc]:
+                d = c.local_description or c.description or ""
+                lines.append(f"- `{c.alias}` ({c.direction}): {d}")
+        else:
+            lines.append("Collections are still loading (first start clones and indexes them); explore_collections() lists them once ready.")
         return "\n".join(lines)
 
     server = MCPServer("knowledge", instructions=_instructions())
@@ -76,6 +97,9 @@ def build_server(specs, default_scope=None) -> MCPServer:
         import functools
         @functools.wraps(fn)
         def w(*a, **k):
+            READY.wait()
+            if load_error:
+                return {"error": f"collections failed to load: {load_error[0]}"}
             with LOCK:
                 try:
                     return fn(*a, **k)
@@ -357,6 +381,7 @@ def build_server(specs, default_scope=None) -> MCPServer:
 
     # ---- background: pull and rebuild pull/both collections, flush push ones ----------------------
     def _loop():
+        READY.wait()
         while True:
             time.sleep(300)
             for c in list(reg.values()):
