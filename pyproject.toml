@@ -7,7 +7,7 @@ dependencies = ["mcp>=2.0", "duckdb>=1.2", "pyyaml"]
 
 [project.optional-dependencies]
 # embedding reranker backends (docs/design/2026-12-28-embeddings.md); none is required, search is BM25 without them
-onnx      = ["onnxruntime>=1.20", "tokenizers>=0.20", "numpy"]   # bge-small / MiniLM from a local model dir
+onnx      = ["onnxruntime>=1.20", "tokenizers>=0.20,<1", "numpy"]   # bge-small / MiniLM from a local model dir
 model2vec = ["model2vec>=0.5"]                                   # potion-* static embeddings
 bedrock   = ["boto3"]                                            # Titan v2 over the network
 
