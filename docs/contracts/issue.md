@@ -5,7 +5,7 @@ a PR with `Closes #N` (same repo) or a PR URL recorded in the `closed-by:` line 
 e.g. duckdb-web).
 
 ## When a miss becomes an issue
-A search below `miss_score` is a log row, nothing else. `report` is the explicit call, once per topic
+A search is a log row, nothing else. `report` is the explicit call, once per topic
 per session. What it does depends on the base's **gaps mode**:
 - `live` (default when the base was loaded as `owner/repo` or a URL): dedupe against open issues, then
   bump or open, one new issue per base per session.

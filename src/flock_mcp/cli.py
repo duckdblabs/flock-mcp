@@ -91,10 +91,7 @@ def _search(argv):
     cols, _ = load_collections(specs or None)
     for c in cols:
         page = Q.search_page(c.con, q, limit=limit, offset=offset)
-        thr = c.config.get("thresholds", {}).get("miss_score", 3.0)
-        cov = c.config.get("thresholds", {}).get("min_coverage", 0.5)
-        verdict = "miss" if (offset == 0 and Q.is_miss(page["hits"], thr, cov)) else "hit"
-        print(f"{c.alias}: {verdict}, {page['total']} match(es) for {q!r}, showing {offset}..{offset + len(page['hits'])}")
+        print(f"{c.alias}: {page['total']} match(es) for {q!r}, showing {offset}..{offset + len(page['hits'])}")
         for h in page["hits"]:
             ref = f"{c.alias}/{h['file_id'] if not h['position'] else h['sid']}"
             print(f"[{ref}] {h['score']:.1f}/{h['coverage']:.0%} {h['kind']} {h['last_verified']}  {h['title']}")

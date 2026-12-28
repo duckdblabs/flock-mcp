@@ -16,4 +16,3 @@ Start here. Link the few overviews a newcomer should read first, as `[[id]]`:
 - [[0aq4x]] refs `<collection>/<id>` and the root node `00000`
 - [[5cswz]] reporting a gap or a stale memory; queue vs file
 - [[zr388]] binding collections at startup; permissions are the repo's
-- [[t0kqa]] gotcha: a young collection scores low, lower `miss_score`

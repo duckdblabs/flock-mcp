@@ -38,8 +38,9 @@ def build_server(specs, default_scope=None) -> MCPServer:
                  "Call search FIRST for any question about how the code works, why it is designed that way, what a "
                  "concept means here, where something lives, how to build/test/debug it, or what broke before. It is one "
                  "cheap call; grep and reading code come after. Every hit carries a ref `<collection>/<id>`: pass it to "
-                 "explore for the full text, cite the bare id like [k7qxm] in prose. Trust is_miss: when true, answer from "
-                 "the code, then call report once on that collection with your partial answer so the gap gets documented. "
+                 "explore for the full text, cite the bare id like [k7qxm] in prose. Judge the hits yourself (score and "
+                 "coverage are hints, not a verdict): when they do not answer the question, answer from the code, then call "
+                 "report once on that collection with your partial answer so the gap gets documented. "
                  "explore(<collection>) is a collection's front door; explore_collections() lists what is bound.",
                  "Collections bound in this server:"]
         for c in list(reg.values()) + [logc]:
@@ -91,7 +92,7 @@ def build_server(specs, default_scope=None) -> MCPServer:
     @server.tool(description="Search one collection of curated team knowledge (internals, design decisions, conventions, "
                              "gotchas, build/test recipes, history). Use before grep or reading code for any 'what is / how "
                              "does / why / where / how do I' question. Returns ranked sections, each with a ref "
-                             "<collection>/<id> for explore, plus is_miss, index (the collection's commit), total and "
+                             "<collection>/<id> for explore, plus index (the collection's commit), total and "
                              "next_offset for paging (best effort: a background sync may shift pages). `kind` narrows by "
                              "memory kind. Searching `log` searches this machine's own question log.")
     @_safe
@@ -102,19 +103,14 @@ def build_server(specs, default_scope=None) -> MCPServer:
             page = L.search_rows(query, limit=limit, offset=offset)
             for h in page["hits"]:
                 h["ref"] = f"{logc.alias}/{h.pop('rid')}"
-            return {**page, "collection": logc.alias, "is_miss": not page["hits"], "index": None}
+            return {**page, "collection": logc.alias, "index": None}
         c = _col(collection)
         page = Q.search_page(c.con, query, kind=kind, limit=limit, offset=offset)
         hits = [_hit(c, h) for h in page["hits"]]
-        thr = c.config.get("thresholds", {}).get("miss_score", 3.0)
-        mincov = c.config.get("thresholds", {}).get("min_coverage", 0.5)
-        miss = Q.is_miss(hits, thr, mincov) if offset == 0 else False
         top = hits[0] if hits else None
         _row(c.alias, ctx, tool="search", question=query, prefix=kind, hits=len(hits),
              top_score=(top["score"] * top["coverage"]) if top else None, top_id=top["ref"].split("/")[1] if top else None)
-        return {"collection": c.alias, "hits": hits, "is_miss": miss, "miss_threshold": thr,
-                "miss_rule": f"hit = top score >= {thr} AND top hit covers >= {mincov:.0%} of your content terms; coverage is per hit, judge borderline cases yourself",
-                "index": c.sha(), "offset": offset, "limit": limit, "total": page["total"], "next_offset": page["next_offset"]}
+        return {"collection": c.alias, "hits": hits, "index": c.sha(), "offset": offset, "limit": limit, "total": page["total"], "next_offset": page["next_offset"]}
 
     def _report(c, question, where_looked, partial_answer, area, memory, owner, ctx) -> dict:
         repo = c.repo
@@ -292,13 +288,10 @@ def build_server(specs, default_scope=None) -> MCPServer:
                 h["last_verified"] = str(h["last_verified"]) if h["last_verified"] else None
                 hits.append(h)
         hits.sort(key=lambda h: (-h["score"], h["base"], h["path"], h["position"])); hits = hits[:limit]
-        thr = min([c.config.get("thresholds", {}).get("miss_score", 3.0) for c in targets] or [3.0])
-        mincov = min([c.config.get("thresholds", {}).get("min_coverage", 0.5) for c in targets] or [0.5])
         top = hits[0] if hits else None
         _row(top["base"] if top else (base or (targets[0].alias if targets else "none")), ctx, tool="search_memories", question=query,
              prefix=prefix, hits=len(hits), top_score=(top["score"] * top["coverage"]) if top else None, top_id=top["cite"] if top else None)
-        return {"hits": hits, "miss_threshold": thr, "is_miss": Q.is_miss(hits, thr, mincov),
-                "bases_searched": [c.alias for c in targets], "deprecated": _dep("search_memories")}
+        return {"hits": hits, "bases_searched": [c.alias for c in targets], "deprecated": _dep("search_memories")}
 
     @server.tool(description="DEPRECATED, use explore(<collection>/<id>).")
     @_safe

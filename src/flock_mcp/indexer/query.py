@@ -95,16 +95,6 @@ def ids_for_paths(con, paths: list[str]) -> list[str]:
         return []
     return [r[0] for r in con.execute("SELECT id FROM files WHERE path IN (SELECT unnest(?::VARCHAR[])) ORDER BY path", [paths]).fetchall()]
 
-def is_miss(hits: list[dict], miss_score: float = 3.0, min_coverage: float = 0.5) -> bool:
-    """A hit counts only if it scores above the floor AND covers most of the question's content terms.
-    BM25 alone is not comparable across queries; one shared common word can score high.
-    Defaults (3.0, 0.5) come from a 92-question judged replay on 2026-11-27: floor 3.0 agreed best with
-    the judge (74% at coverage 0.34, 68% at 0.5); 0.5 keeps single-common-word hits like "views" out."""
-    if not hits:
-        return True
-    top = hits[0]
-    return top["score"] < miss_score or top["coverage"] < min_coverage
-
 def resolve(con, i: str):
     """One namespace: file -> section -> alias -> retired. Returns dict or None."""
     r = con.execute("SELECT kind, file_id FROM ids WHERE id = ?", [i]).fetchone()

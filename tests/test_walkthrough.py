@@ -40,9 +40,6 @@ async def main():
 """)
     ov = col / "collection" / "_overview.md"
     ov.write_text(ov.read_text().replace("- (none yet)", f"- [[{mid}]] how to run the tests"))
-    # BM25 scores grow with the corpus: two files cannot reach the 3.0 floor calibrated on 300. A young
-    # collection lowers miss_score in its own config.toml and raises it as it grows.
-    cfg = col / "config.toml"; cfg.write_text(cfg.read_text().replace("miss_score     = 3.0", "miss_score     = 0.5"))
     # 3. the checks, then the strict index build
     out = sh("ids", "check", str(col), env=env)
     assert out.startswith("ok: 3 ids"), out
@@ -56,13 +53,13 @@ async def main():
         front = val(await c.call_tool("explore", {"target": "example"}))
         assert front["pointers"] == [f"example/{mid}"] and front["description"] == "an example collection", front
         r = val(await c.call_tool("search", {"collection": "example", "query": "how do I run the slow tests"}))
-        assert r["hits"] and r["hits"][0]["ref"] == f"example/{mid}" and r["is_miss"] is False, r["hits"][:1]
+        assert r["hits"] and r["hits"][0]["ref"] == f"example/{mid}" and "is_miss" not in r, r["hits"][:1]
         m = val(await c.call_tool("explore", {"target": r["hits"][0]["ref"]}))
         assert m["sections"] == [{"ref": f"example/{sid}", "heading": "Flaky tests"}] and m["title"] == "Running the test suite", m
         s = val(await c.call_tool("explore", {"target": f"example/{sid}"}))
         assert "clock jumps" in s["markdown"] and s["file"] == f"example/{mid}", s
         miss = val(await c.call_tool("search", {"collection": "example", "query": "zzqx deployment rollback"}))
-        assert miss["is_miss"] is True
+        assert miss["hits"] == [] and miss["total"] == 0, miss
         rep = val(await c.call_tool("report", {"target": f"example/{mid}", "question": "how do I roll back a deployment",
                                                 "where_looked": "search: miss; README has no section"}))
         assert rep["action"] == "queued" and rep["pending"] == 1, rep      # path collection: queued, not filed
@@ -85,9 +82,9 @@ async def main():
     params = StdioServerParameters(command=EXE, args=["--collection", f"example={ROOT / 'example'}"], env={**os.environ, **env})
     async with Client(params) as c:
         front = val(await c.call_tool("explore", {"target": "example"}))
-        assert len(front["pointers"]) == 5 and "flock-mcp itself" in front["description"], front
+        assert len(front["pointers"]) == 4 and "flock-mcp itself" in front["description"], front
         r = val(await c.call_tool("search", {"collection": "example", "query": "how do I cite a hit in prose"}))
-        assert r["hits"] and r["hits"][0]["path"] == "memories/refs-and-citations.md" and r["is_miss"] is False, r["hits"][:1]
+        assert r["hits"] and r["hits"][0]["path"] == "memories/refs-and-citations.md", r["hits"][:1]
     print(f"OK walkthrough in {work}")
 
 asyncio.run(main())
