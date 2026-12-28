@@ -108,14 +108,14 @@ flock-mcp gaps file 1 --path .
 
 # 6. publish: reports now become issues in the repo, sync picks up merged PRs, discover finds it
 gh repo create your-org/example-knowledge --private --source . --push
-claude mcp add --scope user knowledge -- uvx --from "flock-mcp[onnx] @ git+https://github.com/duckdblabs/flock-mcp" \
+claude mcp add --scope user knowledge -- uvx --from "git+https://github.com/duckdblabs/flock-mcp" \
     flock-mcp --collection example=your-org/example-knowledge
 flock-mcp discover your-org
 
-# 7. hybrid search needs the embedding model (64 MB, MIT, verified by sha256). With the [onnx] extra
-#    installed the server fetches it once in the background on first start (BM25 until it lands);
-#    to do it now, or on a machine that must not download at serve time (FLOCK_MCP_NO_FETCH=1):
-uvx --from "flock-mcp[onnx] @ git+https://github.com/duckdblabs/flock-mcp" flock-mcp model fetch
+# 7. hybrid search needs the embedding model (64 MB, MIT, verified by sha256). The server fetches it
+#    once in the background on first start (BM25 until it lands); to do it now, or on a machine that
+#    must not download at serve time (FLOCK_MCP_NO_FETCH=1):
+uvx --from "git+https://github.com/duckdblabs/flock-mcp" flock-mcp model fetch
 ```
 
 **Collection maintainers: ship a prebuilt index.** Building the index with embeddings takes about a minute;

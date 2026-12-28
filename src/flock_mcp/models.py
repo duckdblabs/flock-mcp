@@ -164,7 +164,6 @@ def cli(argv: list[str]) -> int:
     try:
         import onnxruntime, tokenizers  # noqa: F401
     except ImportError:
-        print("note: the onnx extra is not installed in this environment; install flock-mcp[onnx] (uv tool install "
-              "\"flock-mcp[onnx] @ git+https://github.com/duckdblabs/flock-mcp\") or the server stays BM25-only", file=sys.stderr)
+        print("note: onnxruntime/tokenizers are missing from this environment (reinstall flock-mcp); the server stays BM25-only", file=sys.stderr)
     print(d)
     return 0
