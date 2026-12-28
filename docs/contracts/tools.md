@@ -41,10 +41,18 @@ will not care.
 
 There is no hit-or-miss verdict (dropped 2026-12-28: BM25 scores grow with query length, so a
 fixed floor called a third of real searches misses, many of them wrong). `score` and `coverage`
-are hints; the agent judges the hits and calls `report` when they did not answer. Any future
-embedding reranker reorders the lexical candidate set; embeddings are bit-stable on one machine
-but not across machines, so a reranker may flip near-ties and nothing may depend on the order
-being identical across machines.
+are hints; the agent judges the hits and calls `report` when they did not answer.
+
+**Embedding rerank (spike, `docs/design/2026-12-28-embeddings.md`; optional).** When the server
+has a local embedding model and the index was built with the same one, the first `pool` (default
+20) BM25 candidates are reordered by reciprocal rank fusion of the BM25 rank and the cosine rank;
+candidates past the pool keep BM25 order. The lexical candidate set is the source of truth: the
+reranker never adds or removes a hit and `total` is unchanged. Hits then also carry `similarity`
+(cosine) and, inside the pool, `fused`; `score` stays BM25. The ordering is still total:
+`fused DESC, path, position` within the pool, then `score DESC, path, position`. Embeddings are
+bit-stable on one machine but not across machines, so a reranker may flip near-ties and nothing
+may depend on the order being identical across machines. Without a model, or with a model that
+differs from the index's, search is plain BM25, exactly as above.
 
 ### report
 `target = <collection>` is a gap with no anchor (goes to the collection lead).

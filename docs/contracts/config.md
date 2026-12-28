@@ -62,6 +62,21 @@ alias = "team-kb"
 path  = "~/src/your-team-knowledge"
 ```
 
+Optional embedding rerank (spike, `docs/design/2026-12-28-embeddings.md`): one model per server,
+local files only, nothing downloaded at serve time; absent model or dependency = plain BM25.
+
+```toml
+[embeddings]
+backend   = "onnx"                                           # onnx | model2vec | none (default)
+model_dir = "~/.cache/flock-mcp/models/bge-small-en-v1.5"    # tokenizer.json, config.json, *.onnx
+weight = 0.5      # cosine rank weight vs the BM25 rank in the fusion
+rrf_k  = 60
+pool   = 20       # BM25 candidates the reranker may reorder
+```
+
+`FLOCK_MCP_EMBED_DIR=<model_dir>` is the environment form (backend `onnx`, or `FLOCK_MCP_EMBED_BACKEND`).
+The index records `embed_model`; an index built with another model (or none) is rebuilt on load.
+
 `[[bases]]` entries are still read (alias = the base's `name`). `[base].description` in the
 collection's own config is what it says about itself; `collection/_overview.md` with `id: 00000`
 is its front door (`flock-mcp init` writes both).

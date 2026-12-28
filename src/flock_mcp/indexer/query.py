@@ -32,10 +32,46 @@ def connect(index_path: str, read_only=True):
     return con
 
 def search(con, q: str, prefix: str | None = None, kind: str | None = None, caller_scope: str | None = None, limit=10,
-           offset=0):
+           offset=0, embedder=None, fusion=None):
     """BM25 over sections, joined with file metadata. prefix narrows; caller_scope boosts hits whose
     scope shares a longer path prefix with the caller (docs/contracts/scope.md). The order is total
-    (score, path, position) so pages are stable while the index is (docs/contracts/tools.md)."""
+    (score, path, position) so pages are stable while the index is (docs/contracts/tools.md).
+    With an embedder (indexer/embed.py) the first `fusion.pool` BM25 candidates are reordered by
+    reciprocal rank fusion of the BM25 rank and the cosine rank; see rerank()."""
+    if embedder is not None and embeddings_match(con, embedder):
+        from .embed import Fusion
+        fusion = fusion or Fusion()
+        n = max(fusion.pool, offset + limit)
+        hits = _bm25(con, q, prefix, kind, caller_scope, n, 0)
+        return rerank(con, hits, embedder.embed_query(q), fusion)[offset:offset + limit]
+    return _bm25(con, q, prefix, kind, caller_scope, limit, offset)
+
+def embeddings_match(con, embedder) -> bool:
+    """The index must carry embeddings from the same model the server embeds questions with; otherwise BM25 only."""
+    return dict(con.execute("SELECT key, value FROM meta WHERE key = 'embed_model'").fetchall()).get("embed_model") == embedder.name
+
+def rerank(con, hits: list[dict], qvec: list[float], fusion) -> list[dict]:
+    """Reorder the first fusion.pool hits by RRF: 1/(k + bm25_rank) + weight/(k + cosine_rank), ranks 1-based
+    within the pool; ties by (path, position). Hits past the pool keep their BM25 order. Only ranks enter the
+    fused score, so a different machine's float noise in the cosine can flip near-ties and nothing else.
+    Every hit gets `similarity` (cosine, a hint like score); `score` stays BM25."""
+    if not hits:
+        return hits
+    sims = dict(con.execute(f"""SELECT sid, array_cosine_similarity(v, ?::FLOAT[{len(qvec)}]) FROM embeddings
+                                WHERE sid IN (SELECT unnest(?::VARCHAR[]))""",
+                            [qvec, [h["sid"] for h in hits]]).fetchall())
+    for h in hits:
+        h["similarity"] = round(float(sims.get(h["sid"], 0.0)), 3)
+    pool, rest = hits[:fusion.pool], hits[fusion.pool:]
+    by_cos = sorted(pool, key=lambda h: (-sims.get(h["sid"], -1.0), h["path"], h["position"]))
+    crank = {h["sid"]: i + 1 for i, h in enumerate(by_cos)}
+    k = fusion.rrf_k
+    for i, h in enumerate(pool, 1):
+        h["fused"] = round(1 / (k + i) + fusion.weight / (k + crank[h["sid"]]), 6)
+    pool.sort(key=lambda h: (-h["fused"], h["path"], h["position"]))
+    return pool + rest
+
+def _bm25(con, q: str, prefix, kind, caller_scope, limit, offset):
     sql = """
     WITH scored AS (
       SELECT s.sid, s.file_id, s.heading, s.body, s.position,
@@ -78,9 +114,9 @@ def count(con, q: str, kind: str | None = None) -> int:
         sql += " AND f.kind = ?"; params.append(kind)
     return con.execute(sql, params).fetchone()[0]
 
-def search_page(con, q: str, kind: str | None = None, limit=8, offset=0) -> dict:
+def search_page(con, q: str, kind: str | None = None, limit=8, offset=0, embedder=None, fusion=None) -> dict:
     """v2 search: one collection, no prefix/scope, best-effort paging (docs/contracts/tools.md)."""
-    hits = search(con, q, kind=kind, limit=limit, offset=offset)
+    hits = search(con, q, kind=kind, limit=limit, offset=offset, embedder=embedder, fusion=fusion)
     total = count(con, q, kind)
     nxt = offset + limit if offset + limit < total else None
     return {"hits": hits, "total": total, "offset": offset, "limit": limit, "next_offset": nxt}

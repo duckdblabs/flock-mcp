@@ -94,7 +94,9 @@ def git_sha(base: Path) -> str:
     dirty = subprocess.run(["git", "-C", str(base), "status", "--porcelain", "--", idmod.ITEMS_DIR], capture_output=True, text=True).stdout.strip()
     return head + ("+" + _tree_hash(base) if dirty else "")
 
-def build(base: Path, out: Path, strict=True):
+def build(base: Path, out: Path, strict=True, embedder=None):
+    """embedder (indexer/embed.py) is optional: with one, sections.embedding is filled and meta records the
+    model; without, the column stays NULL and search is plain BM25."""
     base = Path(base).resolve()
     cfg = load_base_config(base)
     profile = load_profile(cfg["base"]["profile"])
@@ -174,5 +176,10 @@ def build(base: Path, out: Path, strict=True):
     except duckdb.Error:
         con.execute("INSTALL fts; LOAD fts")
     con.execute("PRAGMA create_fts_index('sections', 'sid', 'heading', 'body', stemmer='english', overwrite=1)")
+    embedded = 0
+    if embedder is not None:
+        from .embed import embed_sections
+        embedded = embed_sections(con, embedder)
     con.close()
-    return {"files": len(mems), "sections": len(rows), "ids": len(ns), "problems": problems, "out": str(out)}
+    return {"files": len(mems), "sections": len(rows), "ids": len(ns), "problems": problems, "out": str(out),
+            "embedded": embedded}

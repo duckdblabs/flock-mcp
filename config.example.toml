@@ -21,6 +21,16 @@ alias = "team-kb"
 path = "~/src/your-team-knowledge"          # a private collection you can read; `flock-mcp discover <org>` finds them
 enabled = false
 
+# [embeddings]
+# Optional rerank of the BM25 candidates by a local embedding model (docs/design/2026-12-28-embeddings.md).
+# Needs `flock-mcp[onnx]` and a model directory that got here by install-time fetch or image bake; nothing is
+# downloaded while serving. Missing model or dependency = plain BM25.
+# backend   = "onnx"            # onnx | model2vec | none
+# model_dir = "~/.cache/flock-mcp/models/bge-small-en-v1.5"
+# weight = 0.5                  # cosine rank weight vs the BM25 rank
+# rrf_k  = 60
+# pool   = 20                   # BM25 candidates the reranker may reorder
+
 [log]
 # rows stay on this machine. `flock-mcp gaps` and `search("log", ...)` read them.
 # push = "..."   # not implemented yet: where the log collection would sync to

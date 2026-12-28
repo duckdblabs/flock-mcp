@@ -105,7 +105,7 @@ def build_server(specs, default_scope=None) -> MCPServer:
                 h["ref"] = f"{logc.alias}/{h.pop('rid')}"
             return {**page, "collection": logc.alias, "index": None}
         c = _col(collection)
-        page = Q.search_page(c.con, query, kind=kind, limit=limit, offset=offset)
+        page = Q.search_page(c.con, query, kind=kind, limit=limit, offset=offset, embedder=C.EMBEDDER, fusion=C.FUSION)
         hits = [_hit(c, h) for h in page["hits"]]
         top = hits[0] if hits else None
         _row(c.alias, ctx, tool="search", question=query, prefix=kind, hits=len(hits),
