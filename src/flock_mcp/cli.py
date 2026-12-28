@@ -9,6 +9,7 @@
     flock-mcp init <path> [--name N] [--profile P] [--repo O/R] [--description D] [--lead @x] [--public]   scaffold a collection
     flock-mcp ids mint | ids add <path> | ids add-sections <path> | ids check <path>   mint an id; stamp missing file/section ids; check the namespace
     flock-mcp new <collection-path> <area>/<topic> --kind K [--title T] [--owner @x]   a memory file with minted id and frontmatter; prints path and id
+    flock-mcp ingest flock <flock-clone> <collection-path> [--select team|personal] [--owner @x]   bring a ducklabs-flock shared_memories tree in
 
 `km` is the deprecated name of the same binary, kept one release for the index workflow.
 """
@@ -178,6 +179,21 @@ sources: []
     return 0
 
 
+def _ingest(argv):
+    a = list(argv); opt = {"--select": "team", "--owner": "@carlopi"}
+    for k in list(opt):
+        if k in a:
+            i = a.index(k); opt[k] = a[i + 1]; del a[i:i + 2]
+    if len(a) < 3 or a[0] != "flock":
+        return _usage()
+    from flock_mcp.ingest import flock as F
+    n, skipped = F.ingest(Path(a[1]), Path(a[2]), owner=opt["--owner"], select=opt["--select"])
+    print(f"wrote {n} file(s) ({opt['--select']})" + (f"; skipped {len(skipped)}:" if skipped else ""))
+    for s in skipped:
+        print("  ", s)
+    return 0
+
+
 def _ids(argv):
     from flock_mcp import ids as I
     if not argv:
@@ -227,4 +243,6 @@ def main(argv=None):
         return _ids(rest)
     if cmd == "new":
         return _new(rest)
+    if cmd == "ingest":
+        return _ingest(rest)
     return _usage()
