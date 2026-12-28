@@ -6,7 +6,7 @@ git URL. A clone that fails is a failure: no "unavailable" state. Direction come
 `pull` (remote is truth, local cache), `push` (local is truth, remote sink), `both` (a knowledge base:
 pull memories, push reports). The question log is a built-in push collection, alias `log`.
 """
-import json, os, re, subprocess, time, tomllib
+import json, os, re, subprocess, sys, threading, time, tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from ..indexer.build import build, load_base_config, load_profile, git_sha
@@ -22,6 +22,55 @@ def set_embeddings(cfg: dict | None):
     global EMBEDDER, FUSION
     EMBEDDER = E.load_embedder(cfg)
     FUSION = E.fusion_from_config(cfg)
+
+PENDING: dict = {}               # {"cfg": ...} once a background model fetch finished; applied on the next tool call
+
+def _onnx_available() -> bool:
+    try:
+        import onnxruntime, tokenizers  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+def start_model_fetch(cfg: dict | None):
+    """No model on this machine but the onnx extra is installed: fetch the default model in the background
+    (sha256-verified, docs/design/2026-12-28-embeddings.md) so search is BM25 now and hybrid from the next tool
+    call after it lands. Opt out with [embeddings] auto_fetch = false or FLOCK_MCP_NO_FETCH=1."""
+    cfg = cfg or {}
+    if EMBEDDER is not None or os.environ.get("FLOCK_MCP_NO_FETCH") == "1" or cfg.get("auto_fetch", True) is False \
+            or cfg.get("backend", "").lower() == "none" or cfg.get("model_dir") or os.environ.get("FLOCK_MCP_EMBED_DIR") \
+            or not _onnx_available():
+        return
+    from .. import models as M
+    if M.installed(M.DEFAULT_MODEL):
+        return
+    def work():
+        try:
+            M.fetch(M.DEFAULT_MODEL, log=lambda s: print("flock-mcp: " + s, file=sys.stderr))
+            PENDING["cfg"] = cfg
+        except BaseException as e:            # SystemExit from fetch included: never take the server down
+            print(f"flock-mcp: background model fetch failed ({type(e).__name__}: {str(e)[:200]}); search stays BM25", file=sys.stderr)
+    threading.Thread(target=work, name="flock-mcp-model-fetch", daemon=True).start()
+
+def apply_pending(cols: list) -> bool:
+    """Called from the tool path (one thread): switch to the fetched model and re-point every collection at an
+    index built with it (prebuilt from its repo when published, else built now). False when nothing was pending."""
+    if "cfg" not in PENDING:
+        return False
+    cfg = PENDING.pop("cfg")
+    set_embeddings(cfg)
+    if EMBEDDER is None:
+        return False
+    for c in cols:
+        try:
+            c.con.close()
+            c.index = ensure_index(c.path, c.index.parent.parent, repo=c.repo)
+            c.con = Q.connect(str(c.index))
+        except Exception as e:
+            print(f"flock-mcp: {c.alias}: re-index with embeddings failed ({e}); reopening the old index", file=sys.stderr)
+            c.con = Q.connect(str(c.index))
+    print(f"flock-mcp: hybrid search on ({EMBEDDER.name})", file=sys.stderr)
+    return True
 PENDING_DIR = L.LOCAL_DIR.parent / "pending"       # spool of reports that could not reach the tracker yet
 ALIAS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 SHORT_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
@@ -148,7 +197,46 @@ def _owner_repo(url: str) -> str | None:
     m = re.search(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$", url)
     return f"{m.group(1)}/{m.group(2)}" if m else None
 
-def ensure_index(path: Path, cache: Path) -> Path:
+INDEX_RELEASE = "index"          # rolling release on a collection's repo that carries its prebuilt indexes
+SCHEMA = "1"                     # must match ("schema", ...) in indexer/build.py
+
+def model_tag(embedder) -> str:
+    """The embedding model as a file-name token: 'bm25' without one, else e.g. 'onnx-bge-small-en-v1.5-384'."""
+    return "bm25" if embedder is None else re.sub(r"[^a-z0-9.]+", "-", embedder.name.lower().replace("baai/", "")).strip("-")
+
+def index_asset_name(sha: str, embedder) -> str:
+    """Name of a prebuilt index for one commit, schema and model: what `index publish` uploads and `serve` looks for."""
+    return f"knowledge-{sha}-s{SCHEMA}-{model_tag(embedder)}.duckdb"
+
+def fetch_prebuilt_index(repo: str, sha: str, out: Path, embedder) -> bool:
+    """Download the collection's prebuilt index for this commit and model from its `index` release into `out`.
+    True when it landed and its meta agrees (commit, schema, model); False, with nothing written, otherwise.
+    Needs `gh` logged in with read access to the repo, as reading the collection already does."""
+    name = index_asset_name(sha, embedder)
+    tmp = out.with_suffix(".download")
+    try:
+        tmp.unlink(missing_ok=True)
+        subprocess.run(["gh", "release", "download", INDEX_RELEASE, "-R", repo, "-p", name, "-O", str(tmp), "--clobber"],
+                       check=True, capture_output=True, text=True, timeout=120)
+        con = Q.connect(str(tmp)); st = Q.stats(con); con.close()
+        ok = st.get("knowledge_sha") == sha and st.get("schema") == SCHEMA and \
+             (st.get("embed_model") or None) == (embedder.name if embedder else None)
+        if ok:
+            tmp.replace(out); return True
+        print(f"flock-mcp: prebuilt index {name} does not match (meta {st}); building locally", file=sys.stderr)
+    except subprocess.TimeoutExpired:
+        print(f"flock-mcp: prebuilt index {name}: download timed out; building locally", file=sys.stderr)
+    except subprocess.CalledProcessError:
+        pass                                   # no such asset or no gh: the normal case for a fresh commit
+    except Exception as e:
+        print(f"flock-mcp: prebuilt index {name}: {type(e).__name__}: {e}; building locally", file=sys.stderr)
+    tmp.unlink(missing_ok=True)
+    return False
+
+def ensure_index(path: Path, cache: Path, repo: str | None = None) -> Path:
+    """The index for this checkout at this commit with this server's model: the cached one when it still matches,
+    else the collection repo's prebuilt one (its CI publishes one per commit on main: `flock-mcp index publish`),
+    else built here (45 s+ with embeddings, under a second without)."""
     cfg = load_base_config(path)
     out = cache / "index" / f"{cfg['base']['name']}.duckdb"
     sha = git_sha(path)
@@ -157,11 +245,13 @@ def ensure_index(path: Path, cache: Path) -> Path:
         try:
             con = Q.connect(str(out)); st = Q.stats(con); con.close()
             # stale when the commit moved, or when the index's embeddings are not from this server's model
-            stale = st.get("knowledge_sha") != sha or (EMBEDDER is not None and st.get("embed_model") != EMBEDDER.name)
+            stale = st.get("knowledge_sha") != sha or (st.get("embed_model") or None) != (EMBEDDER.name if EMBEDDER else None)
         except Exception:
             stale = True
     if stale:
-        build(path, out, strict=False, embedder=EMBEDDER)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if not (repo and fetch_prebuilt_index(repo, sha, out, EMBEDDER)):
+            build(path, out, strict=False, embedder=EMBEDDER)
     return out
 
 def load_one(entry: dict, cache: Path = DEFAULT_CACHE, refresh: int = 60) -> Collection:
@@ -190,7 +280,7 @@ def load_one(entry: dict, cache: Path = DEFAULT_CACHE, refresh: int = 60) -> Col
         raise ValueError(f"alias {alias!r}: use [a-z][a-z0-9_-]*, at most 32 chars")
     if alias == LOG_ALIAS:
         raise ValueError(f"alias {LOG_ALIAS!r} is reserved for the question log")
-    idx = ensure_index(path, cache)
+    idx = ensure_index(path, cache, repo=(source if kind == "repo" else _owner_repo(source)) if kind != "path" else bcfg["base"].get("repo"))
     c = Collection(alias=alias, path=path, source=source, source_kind=kind,
                    visibility=bcfg["base"].get("visibility", "private"), profile=bcfg["base"]["profile"],
                    direction=profile.get("direction", "both"), index=idx, config=bcfg,
@@ -214,6 +304,7 @@ def load_collections(specs: list[str] | None = None, config_path: Path = DEFAULT
     else:
         raise SystemExit(f"no --collection given and no config at {config_path}")
     set_embeddings(emb)          # also honours FLOCK_MCP_EMBED_DIR with --collection specs
+    start_model_fetch(emb)       # no model yet but the extra is here: fetch in the background, hybrid from the next call
     cols: list[Collection] = []
     for e in entries:
         c = load_one(e, cache, refresh)
@@ -244,7 +335,7 @@ def pull(c: Collection, force: bool = False, refresh_minutes: int = 60) -> dict:
     rebuilt = False
     if before != after:
         c.con.close()
-        c.index = ensure_index(c.path, c.index.parent.parent)
+        c.index = ensure_index(c.path, c.index.parent.parent, repo=c.repo)
         c.con = Q.connect(str(c.index))
         rebuilt = True
     changed = Q.ids_for_paths(c.con, _changed_paths(c.path, before, after)) if rebuilt else []

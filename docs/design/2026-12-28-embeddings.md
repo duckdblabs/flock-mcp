@@ -164,6 +164,16 @@ no configuration at all; `[embeddings]`/`FLOCK_MCP_EMBED_DIR` are only for anoth
 The fetch command is the only code path that downloads anything; the server never calls it. An image bake
 or an S3 mirror is `model fetch --from` at bootstrap time.
 
+### Start-up cost: the collection ships its index (decided 2026-12-28)
+
+"Knowledge ships prebuilt index AND data": the collection repo's CI (`.github/workflows/publish-index.yml`,
+reusable) runs `flock-mcp index publish` on every push to main, uploading `knowledge-<sha>-s<schema>-<model>.duckdb`
+to a rolling `index` release. `ensure_index` tries that asset before building: a fresh server at that commit
+answered its first search in 3 s including the 11 MB download, against 54 s to build with embeddings. Boxes
+(path collections, no GitHub) still build locally. And `serve` fetches the model itself in the background when
+the onnx extra is present and no model is installed (opt-out `auto_fetch = false` / `FLOCK_MCP_NO_FETCH=1`),
+switching to hybrid search on the next tool call; `flock-mcp model fetch` stays for bootstraps.
+
 The model name and sha live in `meta.embed_model` of every index, so a mismatch between a Mac and a box is
 visible in `explore_collections()` (`index` record can grow an `embed_model` field) rather than silent.
 

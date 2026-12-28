@@ -112,10 +112,26 @@ claude mcp add --scope user knowledge -- uvx --from "flock-mcp[onnx] @ git+https
     flock-mcp --collection example=your-org/example-knowledge
 flock-mcp discover your-org
 
-# 7. optional, once per machine: the embedding model for hybrid search (64 MB, MIT, verified by sha256;
-#    the server never downloads anything itself). Present = used, absent = BM25 only, same output either way.
+# 7. hybrid search needs the embedding model (64 MB, MIT, verified by sha256). With the [onnx] extra
+#    installed the server fetches it once in the background on first start (BM25 until it lands);
+#    to do it now, or on a machine that must not download at serve time (FLOCK_MCP_NO_FETCH=1):
 uvx --from "flock-mcp[onnx] @ git+https://github.com/duckdblabs/flock-mcp" flock-mcp model fetch
 ```
+
+**Collection maintainers: ship a prebuilt index.** Building the index with embeddings takes about a minute;
+a collection's CI can do it once per commit and every reader downloads it instead. In the collection repo:
+
+```yaml
+# .github/workflows/index.yml
+on: { push: { branches: [main] } }
+permissions: { contents: write }
+jobs:
+  index: { uses: duckdblabs/flock-mcp/.github/workflows/publish-index.yml@main }
+```
+
+It runs `flock-mcp index publish`, which uploads `knowledge-<sha>-s<schema>-<model>.duckdb` to a rolling
+`index` release on the repo; a server at that commit with that model downloads it (`gh release download`,
+same read access as the clone) and builds locally only if there is none.
 
 Inside the agent the loop is: `search` first, `explore(ref)` for the full text, cite `[578v3]`, and when
 the hits do not answer, answer from the code and `report` once so the gap becomes an issue for the owner.
