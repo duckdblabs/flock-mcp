@@ -53,7 +53,7 @@ reference is `<collection>/<id>` (contract: `docs/contracts/tools.md`).
 
 | tool | does |
 |---|---|
-| `search(collection, query, kind?, limit=8, offset=0)` | BM25 over one collection's sections; each hit carries a `ref`, plus `is_miss`, `index` (commit), `total`, `next_offset` (paging is best effort) |
+| `search(collection, query, kind?, limit=8, offset=0)` | BM25 over one collection's sections; each hit carries a `ref`, plus `index` (commit), `total`, `next_offset` (paging is best effort) |
 | `report(target, question, where_looked?, partial_answer?)` | a gap or a stale memory; `target` is `<collection>` or `<collection>/<id>` (the id's scope becomes the issue's area and owner). Local checkout: queued for `flock-mcp gaps`; remote: dedupe against open `undocumented` issues, bump or open, spool if the tracker is unreachable |
 | `explore(target)` | `<collection>`: front door (description, state, curated pointers from `collection/_overview.md`, id `00000`); `<collection>/<id>`: a memory with its sections and links as refs, or one section |
 | `explore_collections()` | alias, source, descriptions, direction, index commit, pending reports |
@@ -93,8 +93,6 @@ flock-mcp new . testing/run-the-tests --kind testing --title "Running the test s
 #   testing/run-the-tests.md  id 578v3  (link it from an overview as [[578v3]])
 echo '`make test` runs the unit tests; the slow ones need `SLOW=1`.' >> collection/testing/run-the-tests.md
 sed -i 's/- (none yet)/- [[578v3]] how to run the tests/' collection/_overview.md
-# a young collection scores low in BM25; lower the miss floor until it grows
-sed -i 's/miss_score     = 3.0/miss_score     = 0.5/' config.toml
 
 # 3. the checks: ids valid and unique, kinds in the profile, every [[id]] resolves
 flock-mcp ids check .                                 # ok: 2 ids, no problems
@@ -115,8 +113,8 @@ claude mcp add --scope user knowledge -- uvx --from git+https://github.com/duckd
 flock-mcp discover your-org
 ```
 
-Inside the agent the loop is: `search` first, `explore(ref)` for the full text, cite `[578v3]`, and on
-`is_miss: true` answer from the code and `report` once so the gap becomes an issue for the owner.
+Inside the agent the loop is: `search` first, `explore(ref)` for the full text, cite `[578v3]`, and when
+the hits do not answer, answer from the code and `report` once so the gap becomes an issue for the owner.
 
 ## Seeing whether it helps
 

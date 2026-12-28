@@ -23,7 +23,7 @@ async def main(base):
         assert names == V2 | V1, names
         # search: one collection, refs, paging fields, total order
         r = val(await c.call_tool("search", {"collection": "kb", "query": "credential chain profile lookup", "limit": 3}))
-        assert r["collection"] == "kb" and r["hits"] and r["is_miss"] is False, r
+        assert r["collection"] == "kb" and r["hits"] and "is_miss" not in r, r
         refs = [h["ref"] for h in r["hits"]]
         assert all(x.startswith("kb/") for x in refs) and "kb/fk4z1" in refs, refs
         assert r["total"] >= 3 and r["offset"] == 0 and r["limit"] == 3 and r["index"], {k: r[k] for k in ("total", "offset", "limit", "index")}
@@ -31,7 +31,7 @@ async def main(base):
         assert [h["ref"] for h in r2["hits"]] == refs[1:3], (refs, [h["ref"] for h in r2["hits"]])
         assert r2["next_offset"] in (3, None)
         m = val(await c.call_tool("search", {"collection": "kb", "query": "zzzqqq xqzvvk gibberishqq"}))
-        assert m["is_miss"] is True and m["total"] == 0, (m["is_miss"], m["total"])
+        assert m["hits"] == [] and m["total"] == 0, m
         u = val(await c.call_tool("search", {"collection": "nope", "query": "x"}))
         assert "unknown collection" in u["error"], u
         # explore: file, section, root, collections

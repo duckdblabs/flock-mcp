@@ -45,13 +45,12 @@ def extract(cwd_filter: str | None = None, min_len=12, max_len=300) -> list[dict
         out.append({"session": (session or "")[:8], "cwd": cwd, "ts": str(ts)[:16], "q": t})
     return out
 
-def replay(questions: list[dict], index_path: str, miss_score=2.5) -> list[dict]:
+def replay(questions: list[dict], index_path: str) -> list[dict]:
     con = Q.connect(index_path)
     for item in questions:
         hits = Q.search(con, item["q"], limit=3)
         item["hits"] = [{"id": h["sid"], "title": h["title"][:70], "heading": h["heading"][:60], "score": round(h["score"], 2),
                          "coverage": h["coverage"], "snippet": h["snippet"][:300]} for h in hits]
-        item["is_miss"] = Q.is_miss(hits, miss_score)
     return questions
 
 JUDGE_PROMPT = """You evaluate a team knowledge base. For each item, a developer's real question and the top search
@@ -77,18 +76,14 @@ def judge(items: list[dict], batch=12, model=None) -> list[dict]:
 def report(items: list[dict]) -> dict:
     n = len(items)
     judged = [i for i in items if i.get("verdict")]
-    rep = {"questions": n, "flagged_miss": sum(i["is_miss"] for i in items)}
+    rep = {"questions": n}
     from collections import Counter
     attract = Counter(h["id"] for i in items for h in i["hits"][:1])
     rep["top1_attractors"] = attract.most_common(6)
     if judged:
         v = Counter(i["verdict"] for i in judged); rep["verdicts"] = dict(v)
         kb = [i for i in judged if i["verdict"] != "not_kb"]
-        tp = sum(1 for i in kb if i["is_miss"] and i["verdict"] == "no")
-        fn = sum(1 for i in kb if not i["is_miss"] and i["verdict"] == "no")
-        fp = sum(1 for i in kb if i["is_miss"] and i["verdict"] in ("answered", "partial"))
-        tn = sum(1 for i in kb if not i["is_miss"] and i["verdict"] in ("answered", "partial"))
-        rep["miss_rule"] = {"true_miss": tp, "missed_miss(false hit)": fn, "false_miss": fp, "true_hit": tn,
-                            "kb_questions": len(kb), "answer_rate": round((v.get("answered", 0) + 0.5 * v.get("partial", 0)) / max(len(kb), 1), 2)}
+        rep["answers"] = {"kb_questions": len(kb),
+                          "answer_rate": round((v.get("answered", 0) + 0.5 * v.get("partial", 0)) / max(len(kb), 1), 2)}
         rep["unanswered_sample"] = [i["q"][:90] for i in kb if i["verdict"] == "no"][:15]
     return rep

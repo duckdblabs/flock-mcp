@@ -22,8 +22,6 @@ index_url   = "release:index-latest/memories.duckdb"
 repos = []                               # hint only: checkouts of these map to collection/git/<owner>/<repo>/
 
 [thresholds]
-miss_score     = 3.0      # BM25 floor; below is a miss (calibrated on a judged replay, 2026-11-27)
-min_coverage   = 0.5      # top hit must contain this share of the question's content terms
 dedupe_sim     = 0.5      # token overlap with an open undocumented issue to count as the same question
 cluster_people = 2
 cluster_asks   = 3

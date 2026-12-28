@@ -31,7 +31,7 @@ add(collection, source, description?)
 One collection per call; a question spanning two collections is two calls (different owners,
 different trackers). Returns
 `hits[ref, title, heading, snippet, score, coverage, kind, owner, last_verified]`,
-`is_miss`, `miss_rule`, `index` (the collection's commit), `offset`, `limit`, `total`,
+`index` (the collection's commit), `offset`, `limit`, `total`,
 `next_offset` (null when exhausted). `limit` is capped at 50.
 
 Ordering is total: `score DESC, path, position`, so pages are stable while the index is. Paging
@@ -39,9 +39,12 @@ is **best effort**: the index may be rebuilt in the background between two pages
 does not error on that. An agent that cares compares `index` across pages and restarts; most
 will not care.
 
-`is_miss` stays on the lexical score. Any future embedding reranker reorders the lexical
-candidate set and never changes the verdict (embeddings are bit-stable on one machine but not
-across machines, so they can flip near-ties, never hit-or-miss).
+There is no hit-or-miss verdict (dropped 2026-12-28: BM25 scores grow with query length, so a
+fixed floor called a third of real searches misses, many of them wrong). `score` and `coverage`
+are hints; the agent judges the hits and calls `report` when they did not answer. Any future
+embedding reranker reorders the lexical candidate set; embeddings are bit-stable on one machine
+but not across machines, so a reranker may flip near-ties and nothing may depend on the order
+being identical across machines.
 
 ### report
 `target = <collection>` is a gap with no anchor (goes to the collection lead).

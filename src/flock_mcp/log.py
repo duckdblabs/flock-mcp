@@ -60,22 +60,21 @@ def connect(base: str | None = None):
                      top_id:'VARCHAR', matched_issue:'INTEGER', partial_answer:'VARCHAR'}})""")
     return con
 
-def stats(base: str | None = None, days=30, miss_score=2.5) -> dict:
+def stats(base: str | None = None, days=30) -> dict:
     con = connect(base)
     one = lambda q, *p: con.execute(q, p).fetchone()
     since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)
     n, = one("SELECT count(*) FROM log WHERE tool IN ('search','search_memories') AND ts >= ?", since)
     if not n:
         return {"searches": 0}
-    miss, = one("SELECT count(*) FROM log WHERE tool IN ('search','search_memories') AND ts >= ? AND coalesce(top_score,0) < ?", since, miss_score)
     logged, = one("SELECT count(*) FROM log WHERE tool IN ('report','log_miss') AND ts >= ?", since)
     sessions, = one("SELECT count(DISTINCT session) FROM log WHERE ts >= ?", since)
     top = con.execute("""SELECT top_id, count(*) c FROM log WHERE tool IN ('search','search_memories') AND ts >= ? AND top_id IS NOT NULL
                          GROUP BY 1 ORDER BY c DESC LIMIT 5""", [since]).fetchall()
-    misses = con.execute("""SELECT question, count(*) c FROM log WHERE tool IN ('search','search_memories') AND ts >= ?
-                            AND coalesce(top_score,0) < ? GROUP BY 1 ORDER BY c DESC, 1 LIMIT 10""", [since, miss_score]).fetchall()
-    return {"days": days, "searches": n, "sessions": sessions, "misses": miss, "miss_rate": round(miss / n, 3),
-            "log_miss_calls": logged, "top_memories": top, "repeat_misses": misses}
+    repeats = con.execute("""SELECT question, count(*) c FROM log WHERE tool IN ('search','search_memories') AND ts >= ?
+                            GROUP BY 1 HAVING count(*) > 1 ORDER BY c DESC, 1 LIMIT 10""", [since]).fetchall()
+    return {"days": days, "searches": n, "sessions": sessions, "reports": logged, "report_rate": round(logged / n, 3),
+            "top_memories": top, "repeat_questions": repeats}
 
 def sql(query: str, base: str | None = None):
     con = connect(base)

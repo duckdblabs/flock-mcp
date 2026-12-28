@@ -8,7 +8,7 @@ sources: []
 ---
 # Reporting a gap or a stale memory
 
-When `search` answers `is_miss: true`, or the answer had to come from the code anyway, call `report`
+When the hits of `search` do not answer the question, or the answer had to come from the code anyway, call `report`
 once with the question, where you looked, and your best partial answer. The target is the collection
 alone when nothing was close, or `<collection>/<id>` of the nearest hit, the area's overview, or the
 memory being corrected; the id's scope gives the issue its area and owner.
