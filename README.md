@@ -116,6 +116,9 @@ flock-mcp discover your-org
 #    once in the background on first start (BM25 until it lands); to do it now, or on a machine that
 #    must not download at serve time (FLOCK_MCP_NO_FETCH=1):
 uvx --from "git+https://github.com/duckdblabs/flock-mcp" flock-mcp model fetch
+
+# 8. updating: uvx resolves the git URL once and keeps that build; to pick up a newer flock-mcp run
+uvx --refresh --from "git+https://github.com/duckdblabs/flock-mcp" flock-mcp model list
 ```
 
 **Collection maintainers: ship a prebuilt index.** Building the index with embeddings takes about a minute;
