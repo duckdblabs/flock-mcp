@@ -18,7 +18,7 @@ signal is the `undocumented` issue, not the log.
 | alias | string | resolved once at server start from `gh api user` or `KM_ALIAS` |
 | session | string | MCP session id, short |
 | client | string | `clientInfo.name/version` from initialize |
-| tool | enum | search, explore, report (v1 shims log as search_memories, explore, report) |
+| tool | enum | search, explore, report (rows written before 2026-12-28 may say search_memories or log_miss) |
 | base | string or null | null when searching all bases |
 | question | string | redacted per profile patterns before writing |
 | repo | string or null | filter argument if given |

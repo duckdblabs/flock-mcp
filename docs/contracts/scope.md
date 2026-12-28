@@ -12,8 +12,8 @@ The path is the scope. Two questions the server answers from it.
    may link `[[id]]`s the agent can fetch on demand.
 
 ## Search ranking
-`search_memories(q, prefix?)` searches everything, then boosts hits whose path shares a longer
-prefix with the caller's scope. A `git/duckdb/convention.md` hit ranks above a `generic/` hit of
+Historical (v1): `search_memories(q, prefix?)` searched everything, then boosted hits whose path shared
+a longer prefix with the caller's scope. The v2 `search` takes an explicit collection and no scope. A `git/duckdb/convention.md` hit ranks above a `generic/` hit of
 equal score for a caller in `git/duckdb/duckdb-httpfs`. `prefix` narrows explicitly.
 
 ## Owners

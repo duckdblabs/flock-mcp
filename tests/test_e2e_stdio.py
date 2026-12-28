@@ -1,4 +1,4 @@
-"""End-to-end: launch `flock-mcp --collection kb=<path>` over stdio and exercise the v2 tools plus the v1 shims.
+"""End-to-end: launch `flock-mcp --collection kb=<path>` over stdio and exercise the tools.
 Run: FLOCK_MCP_DRY_RUN=1 uv run python -I tests/test_e2e_stdio.py <collection-path>"""
 import asyncio, json, os, sys, tempfile, time
 from pathlib import Path
@@ -10,7 +10,6 @@ def val(r):
     return v.get("result", v) if isinstance(v, dict) else v
 
 V2 = {"search", "report", "explore", "explore_collections", "sync", "add"}
-V1 = {"search_memories", "get_memory", "log_miss", "list_gaps"}
 
 async def main(base):
     logdir = tempfile.mkdtemp(prefix="flock-log-")
@@ -20,7 +19,7 @@ async def main(base):
     async with Client(params) as c:
         tools = await c.list_tools()
         names = {t.name for t in tools.tools}
-        assert names == V2 | V1, names
+        assert names == V2, names
         # search: one collection, refs, paging fields, total order
         r = val(await c.call_tool("search", {"collection": "kb", "query": "credential chain profile lookup", "limit": 3}))
         assert r["hits"] and not ({"score", "coverage", "lexical", "similarity", "fused", "picked_at"} & set(r["hits"][0])), r["hits"][0].keys()
@@ -79,16 +78,12 @@ async def main(base):
         # log collection: search over this session's rows
         lg = val(await c.call_tool("search", {"collection": "log", "query": "credential chain"}))
         assert lg["collection"] == "log" and lg["hits"] and lg["hits"][0]["ref"].startswith("log/"), lg
-        # v1 shims still answer
-        old = val(await c.call_tool("search_memories", {"query": "credential chain profile lookup", "limit": 3}))
-        assert "fk4z1" in [h["cite"] for h in old["hits"]] and old["deprecated"], old
-        g = val(await c.call_tool("get_memory", {"id_or_path": "fk4z1"}))
-        assert g["ref"] == "kb/fk4z1" and g["deprecated"]
-        lm = val(await c.call_tool("log_miss", {"question": "zzzqqq xqzvvk gibberishqq", "area": "git/duckdb/duckdb"}))
-        assert lm["action"] == "queued" and lm["deprecated"], lm
+        # the v1 names (search_memories, get_memory, log_miss, list_gaps) are gone
+        gone = await c.call_tool("get_memory", {"id_or_path": "fk4z1"})
+        assert gone.is_error, gone
     rows = [json.loads(l) for p in Path(logdir).rglob("*.ndjson") for l in p.read_text().splitlines()]
     tools_logged = sorted({r["tool"] for r in rows})
-    assert tools_logged == ["explore", "report", "search", "search_memories"], tools_logged   # log_miss logs as report
+    assert tools_logged == ["explore", "report", "search"], tools_logged
     assert all(r.get("id") for r in rows), "rows need ids"
     # deferred load: a server whose collection cannot be cloned still answers initialize at once, and every tool
     # call reports the load error instead of the process dying (MCP clients drop a server that is slow to initialize)

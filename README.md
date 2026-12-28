@@ -60,7 +60,6 @@ reference is `<collection>/<id>` (contract: `docs/contracts/tools.md`).
 | `sync(collection?)` | pull and rebuild now, returning the refs added or changed; push pending reports |
 | `add(collection, source, description?)` | bind one more collection for this session |
 
-`search_memories`, `get_memory`, `log_miss`, `list_gaps` remain one release as deprecated shims.
 The question log is itself a collection, alias `log`: `search("log", …)` finds what was asked before.
 
 ## Command line

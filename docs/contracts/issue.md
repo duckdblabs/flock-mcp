@@ -1,6 +1,6 @@
 # Contract: `undocumented` issue
 
-Lives in the base repo's issue tracker. Opened by `report` (v1: `log_miss`) or by the sweep. Closed only by
+Lives in the base repo's issue tracker. Opened by `report` or by the sweep. Closed only by
 a PR with `Closes #N` (same repo) or a PR URL recorded in the `closed-by:` line (another repo,
 e.g. duckdb-web).
 
