@@ -109,7 +109,7 @@ optional (`flock-mcp[onnx]` extra + a model dir), BM25 unchanged when absent.**
 
 Why this one:
 - Hosted (b) is the wrong shape for this server: 280 ms per question on top of an 8 ms search, network and
-  credentials on **every** question, and a Mac whose Isengard session has expired silently ranks
+  credentials on **every** question, and a laptop whose cloud credentials have expired silently ranks
   differently from a box with an instance role. Build-time-only use of Bedrock does not exist: the question
   must be embedded with the same model as the sections.
 - (c) TF-IDF needs no model but adds the least and agrees least with every neural model; it cannot see
@@ -189,6 +189,18 @@ visible in `explore_collections()` (`index` record can grow an `embed_model` fie
 - `[embeddings]` absent or `backend = "none"`; the optional dependency is not installed (`ImportError`);
   `model_dir` is missing; the model fails to load; the index was built by a server with a different (or no)
   model. Each is one line on stderr at startup, never an error to the agent, never an exception in `search`.
+
+## Tuning the FTS / embedding balance (to be iterated)
+
+Decided 2026-12-28: the rerank ships as optional, and the *balance* between BM25 and cosine is explicitly
+not settled. The three knobs are `weight` (cosine rank weight vs BM25 rank, 0 = pure BM25), `pool` (how
+many BM25 candidates the reranker may reorder) and `rrf_k`. They live in `[embeddings]` of the server
+config and can be overridden per process with `FLOCK_MCP_EMBED_WEIGHT`, `FLOCK_MCP_EMBED_POOL`,
+`FLOCK_MCP_EMBED_RRF_K`, so one machine can run a different setting without a config edit;
+`explore_collections()` reports the active `embed_model` and `fusion` so two machines can be compared.
+Iteration loop: `scripts/embed_eval.py --json` over the logged questions → judge the flips (LLM or human,
+section bodies not titles) → move one knob → repeat. Starting point: weight 0.5 / pool 20 / k 60 (20 %
+top-1 movement on 312 questions); pool 10 gives 14 %, pool 50 gives 24–28 %, weight 1.0 / pool 50 gives 35 %.
 
 ## Open questions
 

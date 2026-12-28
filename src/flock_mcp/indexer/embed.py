@@ -136,8 +136,15 @@ class BedrockEmbedder:
 
 
 def fusion_from_config(cfg: dict | None) -> Fusion:
+    """[embeddings] weight/rrf_k/pool, each overridable by FLOCK_MCP_EMBED_WEIGHT / _RRF_K / _POOL so a
+    box or an eval run can retune without editing the server config. These are the knobs to iterate on."""
     cfg = cfg or {}
-    return Fusion(weight=float(cfg.get("weight", 0.5)), rrf_k=int(cfg.get("rrf_k", 60)), pool=int(cfg.get("pool", 20)))
+    def pick(key, env, cast, default):
+        v = os.environ.get(env)
+        return cast(v if v not in (None, "") else cfg.get(key, default))
+    return Fusion(weight=pick("weight", "FLOCK_MCP_EMBED_WEIGHT", float, 0.5),
+                  rrf_k=pick("rrf_k", "FLOCK_MCP_EMBED_RRF_K", int, 60),
+                  pool=pick("pool", "FLOCK_MCP_EMBED_POOL", int, 20))
 
 def load_embedder(cfg: dict | None):
     """[embeddings] table of the server config (or FLOCK_MCP_EMBED_DIR) -> embedder or None. Never raises:

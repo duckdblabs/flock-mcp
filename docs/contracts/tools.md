@@ -77,7 +77,7 @@ There is no path or prefix addressing. Directories are a repo convention for hum
 the interface knows ids.
 
 ### explore_collections
-The list: `[{alias, source, description, local_description, visibility, index, synced}]`.
+The list: `[{alias, source, description, local_description, visibility, index, synced}]`; with an embedding model loaded each record also carries `embed_model` and `fusion` `{weight, rrf_k, pool}` (null otherwise).
 `description` is what the collection says about itself (`config.toml`), `local_description`
 what this server's config or `add` said about it. No per-collection filter: `explore(alias)`
 is the per-collection view and carries the same record.

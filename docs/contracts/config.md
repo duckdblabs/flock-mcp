@@ -74,7 +74,9 @@ rrf_k  = 60
 pool   = 20       # BM25 candidates the reranker may reorder
 ```
 
-`FLOCK_MCP_EMBED_DIR=<model_dir>` is the environment form (backend `onnx`, or `FLOCK_MCP_EMBED_BACKEND`).
+`FLOCK_MCP_EMBED_DIR=<model_dir>` is the environment form (backend `onnx`, or `FLOCK_MCP_EMBED_BACKEND`);
+`FLOCK_MCP_EMBED_WEIGHT`, `FLOCK_MCP_EMBED_POOL`, `FLOCK_MCP_EMBED_RRF_K` override the fusion knobs per
+process. The active model and knobs show up in `explore_collections()` as `embed_model` and `fusion`.
 The index records `embed_model`; an index built with another model (or none) is rebuilt on load.
 
 `[[bases]]` entries are still read (alias = the base's `name`). `[base].description` in the

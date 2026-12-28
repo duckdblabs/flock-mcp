@@ -72,7 +72,9 @@ class Collection:
                 "description": self.description, "local_description": self.local_description,
                 "visibility": self.visibility, "profile": self.profile, "direction": self.direction,
                 "index": st.get("knowledge_sha"), "built_at": st.get("built_at"), "files": int(st.get("n_files", 0) or 0),
-                "pending": self.pending(), "gaps_mode": self.gaps_mode, "tracker": self.repo}
+                "pending": self.pending(), "gaps_mode": self.gaps_mode, "tracker": self.repo,
+                "embed_model": st.get("embed_model") if EMBEDDER is not None else None,
+                "fusion": {"weight": FUSION.weight, "rrf_k": FUSION.rrf_k, "pool": FUSION.pool} if EMBEDDER is not None else None}
 
 
 class LogCollection:
