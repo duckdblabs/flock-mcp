@@ -31,6 +31,14 @@ async def main(base):
         r2 = val(await c.call_tool("search", {"collection": "kb", "query": "credential chain profile lookup", "limit": 2, "offset": 1}))
         assert [h["ref"] for h in r2["hits"]] == refs[1:3], (refs, [h["ref"] for h in r2["hits"]])
         assert r2["next_offset"] in (3, None)
+        # parallel tool calls (a client fans out) share one DuckDB connection per collection: the server serialises
+        # them; without that DuckDB refuses the second call ("connection is busy with another call")
+        for _ in range(3):
+            rs = await asyncio.gather(c.call_tool("search", {"collection": "kb", "query": "credential chain profile lookup"}),
+                                      c.call_tool("explore_collections", {}),
+                                      c.call_tool("explore", {"target": "kb/fk4z1"}),
+                                      c.call_tool("search", {"collection": "kb", "query": "how do I run the tests"}))
+            assert not any(x.is_error for x in rs), [x.content[0].text for x in rs if x.is_error]
         m = val(await c.call_tool("search", {"collection": "kb", "query": "zzzqqq xqzvvk gibberishqq"}))
         # BM25 has nothing for gibberish; with a model installed the cosine leg still proposes neighbours (by design,
         # reading more is cheap), so only the shape is fixed here: no numbers, no is_miss, total consistent

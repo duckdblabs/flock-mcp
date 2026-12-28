@@ -64,15 +64,23 @@ def build_server(specs, default_scope=None) -> MCPServer:
             raise ValueError(f"unknown collection {alias!r}; bound: {sorted(reg) + [logc.alias]}")
         return reg[alias]
 
+    # One DuckDB connection per collection is shared by every tool call, and the MCP layer runs sync tools on a
+    # thread pool, so two calls arriving together (a client's parallel tool calls) would hit the same connection;
+    # DuckDB refuses that ("connection is busy with another call") instead of waiting. Tool work is milliseconds
+    # (the one exception is the first index build), so every call simply takes this lock. The background refresh
+    # loop takes it too because it swaps connections.
+    LOCK = threading.RLock()
+
     def _safe(fn):
         """Tool errors go back as {"error": ...}: the MCP layer hides exception text behind a generic message."""
         import functools
         @functools.wraps(fn)
         def w(*a, **k):
-            try:
-                return fn(*a, **k)
-            except ValueError as e:
-                return {"error": str(e)}
+            with LOCK:
+                try:
+                    return fn(*a, **k)
+                except ValueError as e:
+                    return {"error": str(e)}
         return w
 
     def _row(alias, ctx, **kw):
@@ -218,6 +226,7 @@ def build_server(specs, default_scope=None) -> MCPServer:
 
     @server.tool(description="List the collections bound in this server: alias, source, descriptions, direction "
                              "(pull/push/both), index commit, pending reports. explore(<alias>) opens one.")
+    @_safe
     def explore_collections(ctx: Context = None) -> list[dict]:
         return [c.record() for c in reg.values()] + [logc.record()]
 
@@ -352,10 +361,11 @@ def build_server(specs, default_scope=None) -> MCPServer:
             time.sleep(300)
             for c in list(reg.values()):
                 try:
-                    if c.direction in ("pull", "both"):
-                        C.pull(c)
-                    if c.direction in ("push", "both") and c.gaps_mode == "live" and C.spool_items(c.alias):
-                        _flush(c)
+                    with LOCK:
+                        if c.direction in ("pull", "both"):
+                            C.pull(c)
+                        if c.direction in ("push", "both") and c.gaps_mode == "live" and C.spool_items(c.alias):
+                            _flush(c)
                 except Exception as e:
                     print(f"background {c.alias}: {e}", file=sys.stderr)
     threading.Thread(target=_loop, daemon=True).start()
