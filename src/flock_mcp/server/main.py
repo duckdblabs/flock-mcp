@@ -55,8 +55,9 @@ def build_server(specs, ready_wait: float = 5.0) -> MCPServer:
                  "Call search FIRST for any question about how the code works, why it is designed that way, what a "
                  "concept means here, where something lives, how to build/test/debug it, or what broke before. It is one "
                  "cheap call; grep and reading code come after. Every hit carries a ref `<collection>/<id>`: pass it to "
-                 "explore for the full text, cite the bare id like [k7qxm] in prose. Judge the hits yourself (score and "
-                 "coverage are hints, not a verdict): when they do not answer the question, answer from the code, then call "
+                 "explore for the full text, cite the bare id like [k7qxm] in prose. Hits come without scores: the order is "
+                 "the server's hint, not a verdict, so read every snippet and judge them yourself. When they do not answer "
+                 "the question, answer from the code, then call "
                  "report once on that collection with your partial answer so the gap gets documented. "
                  "explore(<collection>) is a collection's front door; explore_collections() lists what is bound."]
         if READY.is_set() and not load_error:
